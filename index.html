@@ -150,6 +150,8 @@ body.raw .sep,body.raw .ups,body.raw .downs,body.raw .pact,body.raw .ins,body.ra
 .cir span{font-size:20px}
 .goS{position:absolute;left:4px;top:4px;width:34px;height:34px;margin:0;padding:0;border:0;background:transparent;color:var(--gold);font-size:22px;line-height:1;cursor:pointer;z-index:2;user-select:none;-webkit-user-select:none}
 .goS:active{opacity:.6}
+.frow{display:flex;gap:8px;align-items:center;margin-top:6px}
+.fnm{flex:1;min-width:0;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px;font:13px system-ui,"Geeza Pro",sans-serif;color:var(--mut)}
 </style>
 </head>
 <body data-tab="org">
@@ -692,6 +694,7 @@ function renderProject(){
       h('h1',{text:p.name}),
       h('div',{class:'tabs'},
         h('button',{class:'b',id:'tabTog',title:'التبديل بين الأصل والمصدر',text:'⛶',onclick:()=>setTab(document.body.dataset.tab==='src'?'org':'src')})),
+      h('button',{class:'b',id:'faidBtn',title:'الفوائد',text:'★',onclick:showFaidas}),
       h('button',{class:'b',id:'undoBtn',title:'تراجع',text:'↶',onclick:undoOrigin}),
       h('button',{class:'b',id:'redoBtn',title:'عودة',text:'↷',onclick:redoOrigin}),
       h('button',{class:'b',title:'الإعدادات',text:'☰',onclick:menuDialog})),
@@ -804,7 +807,7 @@ function buildBlk(o,p){
 }
 function buildAdd(a){
   const c=a.me?ST.mineColor:bookColor(S.books[a.sb]);
-  const lab=a.me?'◂ من عندي':'◂ من: '+a.st+(a.edited?' (معدّلة)':'');
+  const lab=a.me?'◂ من عندي':'◂ من: '+stOf(a)+(a.edited?' (معدّلة)':'');
   const d=h('div',{class:'add'+(a.sent?' sent':'')+(S.actAdd===a.id?' on':''),'data-aid':a.id,style:'--cb:'+c+';--cs:'+tint(c,.14)},
     h('div',{class:'arow'},
       h('button',{class:'x',text:'✕','data-act':'da',title:'حذف الإضافة'}),
@@ -892,7 +895,6 @@ function buildSourcePane(){
       p.sourceIds.length?sel:h('span',{class:'ttl',text:'المصادر'}),
       h('button',{class:'b sm',text:'＋ كتاب',onclick:addSources}),
       p.sourceIds.length?h('button',{class:'b alt sm',text:'حذف الكتاب',onclick:removeSource}):null,
-      h('button',{class:'b gold sm',text:'★ الفوائد',onclick:showFaidas}),
       h('div',{class:'sbx'},
         h('input',{type:'search',id:'q',placeholder:'بحث في الكتاب',oninput:()=>srRecompute('src'),onkeydown:e=>{if(e.key==='Enter')srStep('src',1)}}),
         h('span',{class:'sc'},h('span',{id:'qc',class:'cnt'}),
@@ -1094,6 +1096,14 @@ let lastQ='',lastI=-1;
 function findNext(dir){srStep('src',dir||1);}
 
 /* ---------- الفوائد ---------- */
+function stOf(a){const b=S.books[a.sb];return (b&&b.title)||a.st||'';}
+function renameBook(b,v){
+  v=v.trim();if(!v||v===b.title)return;
+  b.title=v;saveBook(b);
+  const o=origin();
+  for(const pid in o.adds)(o.adds[pid]||[]).forEach(a=>{if(a.sb===b.id){const l=document.querySelector('#orgBody .add[data-aid="'+a.id+'"] .lab');if(l&&!a.me)l.textContent='◂ من: '+v+(a.edited?' (معدّلة)':'');}});
+  const op=document.querySelector('#srcSel option[value="'+b.id+'"]');if(op)op.textContent=v;
+}
 function showFaidas(){
   const p=proj();
   modal((s,close)=>{
@@ -1101,14 +1111,15 @@ function showFaidas(){
     const draw=()=>{
       body.replaceChildren();let total=0;
       for(const id of p.sourceIds){const b=S.books[id];if(!b||!b.faidas.length)continue;
-        body.append(h('div',{class:'fbh',text:b.title}));
         b.faidas.forEach((f,i)=>{total++;
+          const nm=h('input',{type:'text',class:'fnm',value:b.title,title:'اسم الكتاب (يمكن تعديله)'});
+          nm.addEventListener('change',()=>{renameBook(b,nm.value);draw();});
           body.append(h('div',{class:'fb'},
             h('button',{class:'x',text:'✕',onclick:()=>{b.faidas.splice(i,1);saveBook(b);refreshTaken();draw();}}),
-            h('div',{text:toAr(i+1)+'. '+f.t}),
-            h('small',{text:'اضغط للانتقال إلى موضعها',style:'cursor:pointer',onclick:()=>{close();jumpSource(b.id,f.sp);}})));
+            h('div',{text:toAr(total)+'. '+f.t}),
+            h('div',{class:'frow'},nm,h('button',{class:'b alt sm',text:'الموضع',onclick:()=>{close();jumpSource(b.id,f.sp);}}))));
         });}
-      if(!total)body.append(h('div',{class:'empty',text:'لا فوائد بعد. حدّد فقرة في المصدر ثم اضغط «★ فائدة».'}));
+      if(!total)body.append(h('div',{class:'empty',text:'لا فوائد بعد. حدّد نصاً في المصدر ثم اضغط ★.'}));
     };
     draw();
     s.append(h('h2',{text:'★ الفوائد'}),body,
@@ -1185,7 +1196,7 @@ function unsentPayload(){
   o.paras.forEach((p,i)=>{
     const list=o.adds[p.id]||[];
     const ups=list.filter(a=>a.pos==='up'&&!a.sent),downs=list.filter(a=>a.pos!=='up'&&!a.sent);
-    const tag=a=>a.me?'[تعديلي]':'[من كتاب: '+a.st+']';
+    const tag=a=>a.me?'[تعديلي]':'[من كتاب: '+stOf(a)+']';
     const newMine=p.mine&&!p.sent;
     ups.forEach(a=>{out.push('[فوق الفقرة '+N(i)+'] '+tag(a)+'\n'+a.t);ids.push({pid:p.id,aid:a.id});});
     if(newMine){
@@ -1247,7 +1258,7 @@ function pasteDialog(){
 function logItems(){
   const o=origin(),out=[];
   o.paras.forEach(p=>{if(p.mine)out.push({ts:p.ts||0,kind:'p',pid:p.id,t:p.t,sent:!!p.sent,lab:p.from==='copy'?'نسخة معدّلة':(p.from==='ai'?'رد من منصة':'فقرة جديدة')});});
-  for(const pid in o.adds)(o.adds[pid]||[]).forEach(a=>out.push({ts:a.ts||0,kind:'a',pid,aid:a.id,t:a.t,sent:!!a.sent,lab:(a.me?'إضافة مني':'من: '+a.st)+(a.pos==='up'?' · فوق الفقرة':' · تحت الفقرة')}));
+  for(const pid in o.adds)(o.adds[pid]||[]).forEach(a=>out.push({ts:a.ts||0,kind:'a',pid,aid:a.id,t:a.t,sent:!!a.sent,lab:(a.me?'إضافة مني':'من: '+stOf(a))+(a.pos==='up'?' · فوق الفقرة':' · تحت الفقرة')}));
   return out.sort((x,y)=>x.ts-y.ts);
 }
 function jumpLog(it){
@@ -1510,7 +1521,7 @@ async function buildDocx(bodyXml){
 async function exportOrigin(){
   flushAll();const o=origin(),p=proj();let x='';
   const add=a=>{
-    x+=wPara(wRun(a.me?'◂ من عندي':'◂ من كتاب: '+a.st,{sz:22,b:true,color:'1F6B4F'}),{shade:'EAF4EE',ind:300,after:0,before:60});
+    x+=wPara(wRun(a.me?'◂ من عندي':'◂ من كتاب: '+stOf(a),{sz:22,b:true,color:'1F6B4F'}),{shade:'EAF4EE',ind:300,after:0,before:60});
     x+=wPara(wRun(a.t),{shade:'EAF4EE',ind:300,after:160});
   };
   for(const q of o.paras){
