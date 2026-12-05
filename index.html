@@ -146,6 +146,10 @@ body.raw .sep,body.raw .ups,body.raw .downs,body.raw .pact,body.raw .ins,body.ra
 .sbx .cnt{font-size:12px;color:var(--mut);white-space:nowrap;margin-inline-end:2px}
 .sbx .sa{border:0;background:transparent;color:var(--g2);font-size:11px;width:26px;height:26px;padding:0;border-radius:50%;cursor:pointer;line-height:1}
 .sbx .sa:hover,.sbx .sa:active{background:var(--gl)}
+.bar,.bar.on{display:none!important}
+.cir span{font-size:20px}
+.goS{position:absolute;left:4px;top:4px;width:34px;height:34px;margin:0;padding:0;border:0;background:transparent;color:var(--gold);font-size:22px;line-height:1;cursor:pointer;z-index:2;user-select:none;-webkit-user-select:none}
+.goS:active{opacity:.6}
 </style>
 </head>
 <body data-tab="org">
@@ -941,6 +945,7 @@ function refreshTaken(){
 function srcClick(e){
   const el=e.target.closest('.p');if(!el)return;
   if(e.target.closest('[data-act=goL]')){e.stopPropagation();openIns();return;}
+  if(e.target.closest('[data-act=star]')){e.stopPropagation();addFaida();return;}
   if(e.target.closest('[data-act=jo]')){jumpOrigin(el.dataset.id);e.stopPropagation();return;}
   const st=String(getSelection()).trim();
   const inside=st&&getSelection().anchorNode&&el.contains(getSelection().anchorNode);
@@ -987,11 +992,11 @@ function pick(pid,text){
   S.open=false;
   const el=$('#srcBody .p[data-id="'+pid+'"]');el&&el.classList.add('sel');
   S.sel={sb:b.id,sp:pid,text:t,partial:!!text};
-  if(el)el.append(h('button',{class:'goL','data-act':'goL',title:'نقل إلى الأصل',text:'◀'}));
+  if(el)el.append(h('button',{class:'goL','data-act':'goL',title:'نقل إلى الأصل',text:'◀'}),h('button',{class:'goS','data-act':'star',title:'فائدة',text:'★'}));
   syncBar();
   renderIns(false);
 }
-function hideGoL(){document.querySelectorAll('#srcBody .goL').forEach(x=>x.remove());}
+function hideGoL(){document.querySelectorAll('#srcBody .goL,#srcBody .goS').forEach(x=>x.remove());}
 function openIns(){
   if(!S.sel)return;
   S.open=true;
@@ -1298,7 +1303,7 @@ document.addEventListener('selectionchange',()=>{
     }
     else if(el.closest&&el.closest('#srcBody')){
       const bt=srcBook()?srcBook().title:'';
-      showBubble(rect,[['★ فائدة',null,()=>addFaida()]].concat(PLATS.map(([k,label,img])=>[label,img(),()=>sendTo(k,'[من كتاب: '+bt+']\n'+txt,null)])));
+      showBubble(rect,[['★',null,()=>addFaida()]]);
     }
     else if(Date.now()>bubLock)hideBubble();
   },320);
