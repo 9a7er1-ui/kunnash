@@ -397,11 +397,53 @@ function authBar(){
 }
 function menuDialog(){
   modal((sh,close)=>{
-    sh.append(h('h2',{text:'الإعدادات'}),
-      h('div',{class:'mt',text:'☁ مُزامَن مع: '+S.userEmail,style:'direction:ltr;text-align:right;margin-bottom:6px'}),
-      h('button',{class:'b alt',style:'width:100%;min-height:48px;margin:6px 0',text:'تعديل كلمة المرور',onclick:()=>{close();pwDialog();}}),
-      h('button',{class:'b red',style:'width:100%;min-height:48px;margin:6px 0',text:'خروج',onclick:()=>{close();logout();}}));
+    const act=(text,fn,cls='b alt')=>h('button',{class:cls,style:'width:100%;min-height:48px;margin:6px 0',text,onclick:()=>{close();fn();}});
+    const kids=[h('h2',{text:'الإعدادات'})];
+    if(CLOUD_MODE==='supabase'&&S.userEmail)
+      kids.push(h('div',{class:'mt',text:'☁ مُزامَن مع: '+S.userEmail,style:'direction:ltr;text-align:right;margin-bottom:6px'}),act('تعديل كلمة المرور',pwDialog));
+    kids.push(act('نسخة احتياطية',backup),act('استرجاع نسخة',restore));
+    if(CLOUD_MODE==='supabase'){
+      if(S.userEmail)kids.push(act('خروج',logout,'b red'));
+      else kids.push(act('☁ تسجيل الدخول للمزامنة',loginDialog,'b gold'));
+    }
+    sh.append(...kids);
   });
+}
+function projectsDialog(){
+  modal((sh,close)=>{
+    const list=h('div',{});
+    const draw=()=>{
+      const rows=S.projects.map(p=>h('div',{class:'card',style:'cursor:default;margin:6px 0'},
+        h('div',{class:'grow'},h('div',{class:'nm',text:p.name}),h('div',{class:'mt',text:counts(p)})),
+        h('button',{class:'b red sm',text:'حذف',onclick:()=>removeProjectSecure(p,draw)})));
+      list.replaceChildren(...(rows.length?rows:[h('div',{class:'empty',text:'لا مشاريع بعد.'})]));
+    };
+    sh.append(h('h2',{text:'المشاريع'}),list,h('div',{class:'row'},h('button',{class:'b alt',text:'إغلاق',onclick:close})));
+    draw();
+  });
+}
+async function removeProjectSecure(p,redraw){
+  if(!await ask('حذف المشروع «'+p.name+'» مع كتبه وإضافاته نهائيًا؟'))return;
+  if(CLOUD_MODE==='supabase'){
+    if(!S.userEmail){toast('سجّل الدخول أولًا لحذف المشاريع');return;}
+    if(!await confirmPassword())return;
+  }
+  await deleteProject(p.id);redraw();
+}
+function confirmPassword(){
+  return new Promise(res=>modal((sh,close)=>{
+    const pw=h('input',{type:'password',placeholder:'كلمة المرور لتأكيد الحذف',dir:'ltr',autocomplete:'current-password',autocapitalize:'off',autocorrect:'off',spellcheck:'false',style:'width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);margin:6px 0'});
+    const msg=h('div',{class:'hint',style:'min-height:22px'});
+    const go=async()=>{
+      if(!pw.value){msg.textContent='اكتب كلمة المرور';return;}
+      msg.textContent='جارٍ التحقق…';
+      try{const {error}=await sbClient().auth.signInWithPassword({email:S.userEmail,password:pw.value});if(error)throw error;close();res(true);}
+      catch(e){msg.textContent=arErr(e);}
+    };
+    sh.append(h('h2',{text:'تأكيد الحذف'}),pw,msg,
+      h('div',{class:'row'},h('button',{class:'b red',text:'حذف نهائيًا',onclick:go}),h('button',{class:'b alt',text:'إلغاء',onclick:()=>{close();res(false)}})));
+    setTimeout(()=>pw.focus(),50);
+  }));
 }
 
 /* ============ نوافذ وإشعارات ============ */
@@ -480,17 +522,14 @@ function renderHome(){
   S.pid=null;document.body.dataset.tab='src';document.body.classList.remove('editing');
   app.replaceChildren(
     h('div',{class:'top'},h('h1',{text:'ربط الكتب'}),
-      (CLOUD_MODE==='supabase'&&S.userEmail)?h('button',{class:'b',style:'min-width:44px;font-size:22px;padding:0 10px',text:'☰',title:'الإعدادات',onclick:menuDialog}):null),
+      h('button',{class:'b',style:'min-width:44px;font-size:20px;padding:0 10px',text:'🗂',title:'المشاريع',onclick:projectsDialog}),
+      h('button',{class:'b',style:'min-width:44px;font-size:22px;padding:0 10px',text:'☰',title:'الإعدادات',onclick:menuDialog})),
     h('div',{class:'home'},
       authBar(),
       h('button',{class:'b gold',style:'width:100%;min-height:52px;font-size:19px',text:'＋ مشروع جديد',onclick:newProjectDialog}),
       S.projects.length?S.projects.map(p=>h('div',{class:'card',onclick:()=>openProject(p.id)},
-        h('div',{class:'grow'},h('div',{class:'nm',text:p.name}),h('div',{class:'mt',text:counts(p)})),
-        h('button',{class:'b alt sm',text:'حذف',onclick:async e=>{e.stopPropagation();if(await ask('حذف المشروع «'+p.name+'» مع كتبه وإضافاته؟'))deleteProject(p.id)}}))):
+        h('div',{class:'grow'},h('div',{class:'nm',text:p.name}),h('div',{class:'mt',text:counts(p)})))):
         h('div',{class:'empty',text:'لا مشاريع بعد. أنشئ مشروعًا، واختر له الأصل الذي تجمع فيه.'}),
-      h('div',{style:'display:flex;gap:8px;margin-top:22px'},
-        h('button',{class:'b alt',style:'flex:1',text:'نسخة احتياطية',onclick:backup}),
-        h('button',{class:'b alt',style:'flex:1',text:'استرجاع نسخة',onclick:restore})),
       h('p',{class:'hint',text:S.cloud===true?'☁ عملك محفوظ على حسابك ويتزامن بين أجهزتك. النسخة الاحتياطية للاحتياط فقط.':S.cloud===false?(CLOUD_MODE==='supabase'&&!S.userEmail?'بياناتك محفوظة على هذا الجهاز فقط. سجّل الدخول لتتزامن بين أجهزتك.':'بياناتك محفوظة على هذا الجهاز فقط (تعذّر الاتصال بالحفظ على حسابك). خذ نسخة احتياطية من وقت لآخر.'):'جارٍ الاتصال بالحفظ على حسابك…'})));
 }
 function newProjectDialog(){
