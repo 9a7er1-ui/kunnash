@@ -122,6 +122,16 @@ body.raw .sep,body.raw .ups,body.raw .downs,body.raw .pact,body.raw .ins,body.ra
 .dot{width:16px;height:16px;border-radius:50%;display:inline-block}
 .fsent{opacity:.6}
 .sheet .fbh{margin-top:12px}
+
+.p.hit{background:rgba(255,196,0,.18)}
+.p.cur{background:rgba(255,196,0,.42)}
+.add .arow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.add .arow .x{float:none;min-width:30px}
+.apact{display:none;gap:4px;margin-inline-start:auto}
+.add.on .apact{display:inline-flex}
+.add.on{outline:2px solid var(--gold);outline-offset:-2px}
+.readbook{padding:18px 22px}
+.rp{border-bottom:0;padding:8px 6px;font-size:var(--fs);line-height:2.1}
 </style>
 </head>
 <body data-tab="src">
@@ -234,7 +244,7 @@ function pushBook(b){
     const full=FULL[b.id]||!RM[b.id];FULL[b.id]=false;
     let np,ne;
     if(full){
-      const ps=splitStr(JSON.stringify(b.paras),60000),xs=splitStr(JSON.stringify({adds:b.adds,faidas:b.faidas}),60000);
+      const ps=splitStr(JSON.stringify(b.paras),60000),xs=splitStr(JSON.stringify({adds:b.adds,faidas:b.faidas,pasted:b.pasted||[]}),60000);
       for(let i=0;i<ps.length;i++)await putPiece('bp_'+b.id+'_'+i,ps[i]);
       for(let i=0;i<xs.length;i++)await putPiece('bx_'+b.id+'_'+i,xs[i]);
       const old=RM[b.id]||{np:0,ne:0};
@@ -272,7 +282,7 @@ async function pullBook(r){
   const ps=await join('bp_',r.np),xs=await join('bx_',r.ne);
   if(ps==null||xs==null)return null;
   const ex=JSON.parse(xs);
-  return {id:r.id,projectId:r.projectId,title:r.title,role:r.role,color:r.color||null,pos:r.pos||undefined,ts:r.ts,paras:JSON.parse(ps),adds:ex.adds||{},faidas:ex.faidas||[]};
+  return {id:r.id,projectId:r.projectId,title:r.title,role:r.role,color:r.color||null,pos:r.pos||undefined,ts:r.ts,paras:JSON.parse(ps),adds:ex.adds||{},faidas:ex.faidas||[],pasted:ex.pasted||[]};
 }
 let touched=false;
 addEventListener('pointerdown',()=>{touched=true;},true);
@@ -712,16 +722,20 @@ function restorePos(bodySel,sel,pos){
 
 /* ---------- الأصل (يسار) ---------- */
 function buildOriginPane(){
+  const o=origin();
   return h('div',{class:'pane',id:'orgPane'},
     h('div',{class:'phead'},
-      h('span',{class:'ttl',text:'الأصل'}),
-      h('input',{type:'search',id:'oq',placeholder:'بحث في الأصل',onkeydown:e=>{if(e.key==='Enter')findNextOrigin()}}),
-      h('button',{class:'b alt sm',text:'التالي',onclick:findNextOrigin}),
+      h('span',{class:'ttl',style:'cursor:pointer',title:'النصوص الملصقة',text:(o&&o.title)||'الأصل',onclick:openPasted}),
+      h('input',{type:'search',id:'oq',placeholder:'بحث في الأصل',oninput:()=>srRecompute('origin'),onkeydown:e=>{if(e.key==='Enter')srStep('origin',1)}}),
+      h('span',{id:'oqc',class:'hint',style:'margin:0'}),
+      h('button',{class:'b alt sm',text:'▲',title:'السابق',onclick:()=>srStep('origin',-1)}),
+      h('button',{class:'b alt sm',text:'▼',title:'التالي',onclick:()=>srStep('origin',1)}),
       h('button',{class:'b alt sm',id:'rawBtn',title:'عرض الأصل كما هو',text:'👁',onclick:toggleRaw}),
       h('button',{class:'b alt sm exp',title:'تكبير / تصغير',text:'⛶',onclick:()=>toggleExpand('org')}),
       h('button',{class:'b alt sm',title:'خيارات الأصل',text:'☰',onclick:e=>showPop(e.currentTarget,[
         ['📂 ملف الأصل',importOrigin],
         ['⬇ لصق رد من منصة',pasteDialog],
+        ['📋 النصوص الملصقة',openPasted],
         ['↗ إرسال غير المرسل',platformPick],
         ['📜 المحفوظات',logDialog],
         ['⬇ تصدير Word',exportOrigin]])})),
@@ -746,6 +760,7 @@ function buildOrigin(){
   fr.append(sepEl(o.paras.length));
   body.append(fr);renderIns(false);
   restorePos('#orgBody','.blk',o.pos);
+  paintHits();
   if(S.focusId){
     const el=$('#orgBody .p[data-id="'+S.focusId+'"]');S.focusId=null;
     if(el){el.focus();const r=document.createRange();r.selectNodeContents(el);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);}
@@ -757,6 +772,8 @@ function buildBlk(o,p){
   const pe=h('div',{class:'p'+(p.h?' h h'+p.h:'')+(p.mine?' mine':'')+(p.faded?' faded':'')+(p.sent?' sent':''),'data-id':p.id,text:p.t});
   if(p.mine){pe.contentEditable='true';pe.style.setProperty('--mc',ST.mineColor);pe.style.setProperty('--mcs',tint(ST.mineColor,.12));}
   const pact=h('div',{class:'pact'},
+    h('button',{class:'b alt sm','data-act':'mvu',title:'نقل الفقرة إلى الأعلى',text:'▲'}),
+    h('button',{class:'b alt sm','data-act':'mvd',title:'نقل الفقرة إلى الأسفل',text:'▼'}),
     (!p.mine&&!p.faded)?h('button',{class:'b alt sm','data-act':'copy',text:'✎ نسخة معدّلة'}):null,
     p.mine?h('button',{class:'b red sm','data-act':'delp',text:'🗑 حذف'}):null);
   return h('div',{class:'blk'+(p.mine?' mineb':'')+(S.act===p.id?' on':''),'data-id':p.id},
@@ -767,9 +784,15 @@ function buildBlk(o,p){
 }
 function buildAdd(a){
   const c=a.me?ST.mineColor:bookColor(S.books[a.sb]);
-  const d=h('div',{class:'add'+(a.sent?' sent':''),'data-aid':a.id,style:'--cb:'+c+';--cs:'+tint(c,.14)},
-    h('button',{class:'x',text:'✕','data-act':'da',title:'حذف الإضافة'}),
-    a.me?h('span',{class:'lab',text:'◂ من عندي'}):h('button',{class:'lab','data-act':'js',text:'◂ من: '+a.st}),
+  const lab=a.me?'◂ من عندي':'◂ من: '+a.st+(a.edited?' (معدّلة)':'');
+  const d=h('div',{class:'add'+(a.sent?' sent':'')+(S.actAdd===a.id?' on':''),'data-aid':a.id,style:'--cb:'+c+';--cs:'+tint(c,.14)},
+    h('div',{class:'arow'},
+      h('button',{class:'x',text:'✕','data-act':'da',title:'حذف الإضافة'}),
+      a.me?h('span',{class:'lab',text:lab}):h('button',{class:'lab','data-act':'js',text:lab}),
+      h('span',{class:'apact'},
+        h('button',{class:'b alt sm','data-act':'amu',title:'نقل إلى الأعلى',text:'▲'}),
+        h('button',{class:'b alt sm','data-act':'amd',title:'نقل إلى الأسفل',text:'▼'}),
+        h('button',{class:'b alt sm','data-act':'aed',title:'تعديل',text:'✎'}))),
     h('div',{class:'at',text:a.t}));
   if(a.me)d.querySelector('.at').contentEditable='true';
   return d;
@@ -779,18 +802,25 @@ function orgClick(e){
   const t=e.target;
   if(t.closest('.sbox'))return;
   const sb=t.closest('[data-sep]');
-  if(sb){const k=+sb.closest('.sep').dataset.k;openSbox(k,sb.dataset.sep);return;}
+  if(sb){openSbox(+sb.closest('.sep').dataset.k,sb.dataset.sep);return;}
   const act=t.closest('[data-act]');
   if(act){
-    const blk=t.closest('.blk'),pid=blk&&blk.dataset.id,a=act.dataset.act;
-    if(a==='da'){const add=t.closest('.add');if(add)delAdd(pid,add.dataset.aid);}
-    else if(a==='js'){const add=t.closest('.add');const ad=add&&(origin().adds[pid]||[]).find(x=>x.id===add.dataset.aid);if(ad)jumpSource(ad.sb,ad.sp);}
+    const blk=t.closest('.blk'),pid=blk&&blk.dataset.id,a=act.dataset.act,add=t.closest('.add'),aid=add&&add.dataset.aid;
+    if(a==='da'){if(add)delAdd(pid,aid);}
+    else if(a==='js'){const ad=add&&(origin().adds[pid]||[]).find(x=>x.id===aid);if(ad)jumpSource(ad.sb,ad.sp);}
+    else if(a==='amu'){if(add)moveAdd(pid,aid,-1);}
+    else if(a==='amd'){if(add)moveAdd(pid,aid,1);}
+    else if(a==='aed'){if(add){const at=add.querySelector('.at');at.contentEditable='true';at.focus();}}
     else if(a==='copy')copyPara(pid);
     else if(a==='delp')delPara(pid);
+    else if(a==='mvu'||a==='mvd'){const i=IX[origin().id].get(pid);if(i!=null)moveParas(i,i,a==='mvu'?-1:1);}
     return;
   }
+  const add=t.closest('.add');
+  if(add){setAddAct(add.dataset.aid);return;}
   const blk=t.closest('.blk');
   setAct(blk?blk.dataset.id:null);
+  setAddAct(null);
   if(S.sel){const pe=t.closest('.p');if(pe){S.target=pe.dataset.id;renderIns(false);}}
 }
 let inT=null;
@@ -807,7 +837,7 @@ function orgInput(e){
       const blk=at.closest('.blk'),add=at.closest('.add');if(!blk||!add)return;
       const pid=blk.dataset.id,aid=add.dataset.aid;
       const na=Object.assign({},o.adds);
-      na[pid]=(o.adds[pid]||[]).map(x=>x.id===aid?Object.assign({},x,{t:at.innerText.trim()}):x);
+      na[pid]=(o.adds[pid]||[]).map(x=>x.id===aid?Object.assign({},x,{t:at.innerText.trim(),edited:x.me?x.edited:true}):x);
       commitEdit(o.paras,na);
     }
   },500);
@@ -843,8 +873,10 @@ function buildSourcePane(){
       h('button',{class:'b sm',text:'＋ كتاب',onclick:addSources}),
       p.sourceIds.length?h('button',{class:'b alt sm',text:'حذف الكتاب',onclick:removeSource}):null,
       h('button',{class:'b gold sm',text:'★ الفوائد',onclick:showFaidas}),
-      h('input',{type:'search',id:'q',placeholder:'بحث في الكتاب',onkeydown:e=>{if(e.key==='Enter')findNext()}}),
-      h('button',{class:'b alt sm',text:'التالي',onclick:findNext}),
+      h('input',{type:'search',id:'q',placeholder:'بحث في الكتاب',oninput:()=>srRecompute('src'),onkeydown:e=>{if(e.key==='Enter')srStep('src',1)}}),
+      h('span',{id:'qc',class:'hint',style:'margin:0'}),
+      h('button',{class:'b alt sm',text:'▲',title:'السابق',onclick:()=>srStep('src',-1)}),
+      h('button',{class:'b alt sm',text:'▼',title:'التالي',onclick:()=>srStep('src',1)}),
       h('button',{class:'b alt sm exp',title:'تكبير / تصغير',text:'⛶',onclick:()=>toggleExpand('src')})),
     h('div',{class:'pbody',id:'srcBody',onclick:srcClick,onscroll:()=>savePos('src'),onwheel:()=>cancelRestore('#srcBody'),ontouchstart:()=>cancelRestore('#srcBody'),onpointerdown:()=>cancelRestore('#srcBody'),onkeydown:()=>cancelRestore('#srcBody')}),
     h('div',{class:'bar',id:'bar'},
@@ -872,6 +904,7 @@ function buildSource(){
   for(const p of b.paras)fr.append(h('div',{class:'p'+(p.h?' h h'+p.h:''),'data-id':p.id,text:p.t}));
   body.append(fr);refreshTaken();
   restorePos('#srcBody','.p',b.pos);
+  paintHits();
 }
 function refreshTaken(){
   const b=srcBook(),o=origin();if(!b||!o)return;
@@ -1026,16 +1059,7 @@ function jumpOrigin(sp){
     if(a){if(narrow())setTab('org');const el=$('#orgBody .add[data-aid="'+a.id+'"]');if(el){el.scrollIntoView({block:'center',behavior:'smooth'});flash(el);}return;}}
 }
 let lastQ='',lastI=-1;
-function findNext(){
-  const b=srcBook();const q=nz($('#q').value.trim());if(!b||!q)return;
-  if(q!==lastQ){lastQ=q;lastI=-1;}
-  const n=b.paras.length;
-  for(let k=1;k<=n;k++){
-    const i=(lastI+k)%n;
-    if(nz(b.paras[i].t).includes(q)){lastI=i;const el=$('#srcBody .p[data-id="'+b.paras[i].id+'"]');el&&el.scrollIntoView({block:'center'});flash(el);toast('الموضع '+toAr(i+1)+' من '+toAr(n));return;}
-  }
-  toast('لا نتائج');
-}
+function findNext(dir){srStep('src',dir||1);}
 
 /* ---------- الفوائد ---------- */
 function showFaidas(){
@@ -1177,11 +1201,12 @@ function pasteDialog(){
     const ta=h('textarea',{class:'sta',rows:8,placeholder:'الصق رد المنصة هنا',dir:'rtl'});
     sh.append(h('h2',{text:'لصق رد من منصة'}),ta,
       h('div',{class:'row'},
-        h('button',{class:'b',text:'✓ إضافة',onclick:()=>{
+        h('button',{class:'b',text:'✓ حفظ',onclick:()=>{
           const lines=ta.value.split(/\n+/).map(x=>x.trim()).filter(Boolean);
           if(!lines.length)return;close();
           const o=origin(),ts=Date.now();
-          setOrigin([...o.paras,...lines.map((t,j)=>({id:uid(),t,mine:true,from:'ai',ts:ts+j}))],o.adds);
+          o.pasted=(o.pasted||[]).concat(lines.map((t,j)=>({id:uid(),t,ts:ts+j})));
+          saveBook(o);toast('حُفظ في النصوص الملصقة');
         }}),
         h('button',{class:'b alt',text:'✕',onclick:close})));
     setTimeout(()=>ta.focus(),50);
@@ -1239,7 +1264,11 @@ document.addEventListener('selectionchange',()=>{
     const txt=String(s).trim();
     if(!el||!txt){if(Date.now()>bubLock)hideBubble();return;}
     const rect=s.getRangeAt(0).getBoundingClientRect();
-    if(el.closest&&el.closest('#orgBody'))showBubble(rect,PLATS.map(([k,label,img])=>[label,img(),()=>sendTo(k,txt,null)]));
+    if(el.closest&&el.closest('#orgBody')){
+      const sb=blkOfNode(s.anchorNode),eb=blkOfNode(s.focusNode);
+      const mv=(sb&&eb)?[['▲',null,()=>moveSelBlock(sb.dataset.id,eb.dataset.id,-1)],['▼',null,()=>moveSelBlock(sb.dataset.id,eb.dataset.id,1)]]:[];
+      showBubble(rect,mv.concat(PLATS.map(([k,label,img])=>[label,img(),()=>sendTo(k,txt,null)])));
+    }
     else if(el.closest&&el.closest('#srcBody')){
       const bt=srcBook()?srcBook().title:'';
       showBubble(rect,[['★ فائدة',null,()=>addFaida()]].concat(PLATS.map(([k,label,img])=>[label,img(),()=>sendTo(k,'[من كتاب: '+bt+']\n'+txt,null)])));
@@ -1263,16 +1292,7 @@ addEventListener('keydown',e=>{
 function toggleRaw(){S.raw=!S.raw;document.body.classList.toggle('raw',!!S.raw);const b=$('#rawBtn');if(b)b.classList.toggle('on',!!S.raw);}
 function toggleExpand(w){ST.expand=ST.expand===w?'':w;saveSettings();document.body.dataset.expand=ST.expand;}
 let lastOQ='',lastOI=-1;
-function findNextOrigin(){
-  const o=origin(),inp=$('#oq');const q=inp?nz(inp.value.trim()):'';if(!q)return;
-  if(q!==lastOQ){lastOQ=q;lastOI=-1;}
-  const n=o.paras.length;
-  for(let k=1;k<=n;k++){
-    const i=(lastOI+k)%n,p=o.paras[i];
-    if(nz(p.t).includes(q)){lastOI=i;const el=$('#orgBody .p[data-id="'+p.id+'"]');el&&el.scrollIntoView({block:'center'});flash(el);toast('الموضع '+toAr(i+1)+' من '+toAr(n));return;}
-  }
-  toast('لا نتائج');
-}
+function findNextOrigin(dir){srStep('origin',dir||1);}
 
 /* ============ الفواصل بين الفقرات: ▲ = ▼ ============ */
 function sepEl(k){
@@ -1321,6 +1341,89 @@ function copyPara(pid){
   setOrigin(np,o.adds);
 }
 function platformPick(){platformSheet('أرسل غير المرسل إلى',sendUnsent);}
+
+/* ============ ترتيب الفقرات والإضافات ============ */
+function moveParas(i,j,dir){
+  const o=origin(),n=o.paras.length,arr=o.paras.slice();
+  if(dir<0){if(i<=0)return false;const prev=arr.splice(i-1,1)[0];arr.splice(j,0,prev);}
+  else{if(j>=n-1)return false;const nx=arr.splice(j+1,1)[0];arr.splice(i,0,nx);}
+  S.act=arr[dir<0?i-1:i+1].id;
+  setOrigin(arr,o.adds);
+  return true;
+}
+function moveAdd(pid,aid,dir){
+  const o=origin(),n=o.paras.length,i=IX[o.id].get(pid);if(i==null)return;
+  const list=o.adds[pid]||[],a=list.find(x=>x.id===aid);if(!a)return;
+  const slot=a.pos==='up'?i:i+1,ns=slot+dir;
+  if(ns<0||ns>n)return;
+  const rest=list.filter(x=>x.id!==aid);
+  const na=Object.assign({},o.adds);
+  if(rest.length)na[pid]=rest;else delete na[pid];
+  let tp,pos;
+  if(ns<n){tp=o.paras[ns].id;pos='up';}else{tp=o.paras[n-1].id;pos='down';}
+  na[tp]=(na[tp]||[]).concat([Object.assign({},a,{pos})]);
+  S.actAdd=aid;
+  setOrigin(o.paras,na);
+}
+function setAddAct(aid){
+  S.actAdd=aid||null;
+  document.querySelectorAll('#orgBody .add.on').forEach(x=>x.classList.remove('on'));
+  if(aid){const el=$('#orgBody .add[data-aid="'+aid+'"]');el&&el.classList.add('on');}
+}
+function blkOfNode(n){const el=n&&(n.nodeType===1?n:n.parentElement);return el&&el.closest?el.closest('#orgBody .blk'):null;}
+function moveSelBlock(a,b,dir){
+  const o=origin(),ia=IX[o.id].get(a),ib=IX[o.id].get(b);
+  if(ia==null||ib==null)return;
+  moveParas(Math.min(ia,ib),Math.max(ia,ib),dir);
+}
+
+/* ============ البحث: كل جهة على حدة مع العدّاد والأسهم ============ */
+const SR={origin:{q:'',hits:[],idx:-1},src:{q:'',hits:[],idx:-1}};
+function srBook(scope){return scope==='origin'?origin():srcBook();}
+function srRecompute(scope){
+  const b=srBook(scope),inp=$(scope==='origin'?'#oq':'#q');
+  const q=(inp&&b)?nz(inp.value.trim()):'';
+  SR[scope]={q,hits:(q&&b)?b.paras.filter(p=>nz(p.t).includes(q)).map(p=>p.id):[],idx:-1};
+  paintHits();updateSrCount(scope);
+}
+function srStep(scope,dir){
+  const s=SR[scope];
+  if(!s.hits.length){if(s.q)toast('لا نتائج');return;}
+  if(s.idx<0)s.idx=dir>0?0:s.hits.length-1;
+  else s.idx=(s.idx+dir+s.hits.length)%s.hits.length;
+  paintHits();updateSrCount(scope);
+  const el=$((scope==='origin'?'#orgBody':'#srcBody')+' .p[data-id="'+s.hits[s.idx]+'"]');
+  if(el)el.scrollIntoView({block:'center',behavior:'smooth'});
+}
+function updateSrCount(scope){
+  const s=SR[scope],c=$(scope==='origin'?'#oqc':'#qc');if(!c)return;
+  c.textContent=s.hits.length?((s.idx<0?'':toAr(s.idx+1)+' من ')+toAr(s.hits.length)):(s.q?'٠':'');
+}
+function paintHits(){
+  for(const scope of ['origin','src']){
+    const s=SR[scope],body=$(scope==='origin'?'#orgBody':'#srcBody');if(!body)continue;
+    body.querySelectorAll('.p.hit,.p.cur').forEach(e=>e.classList.remove('hit','cur'));
+    s.hits.forEach((id,k)=>{const el=body.querySelector('.p[data-id="'+id+'"]');if(el){el.classList.add('hit');if(k===s.idx)el.classList.add('cur');}});
+  }
+}
+
+/* ============ النصوص الملصقة: كتاب للقراءة منفصل ============ */
+function setPastedSave(o){saveBook(o);}
+function openPasted(){
+  const o=origin(),p=proj();
+  const items=(o.pasted||[]).slice().sort((a,b)=>(a.ts||0)-(b.ts||0));
+  const body=h('div',{class:'pbody readbook',id:'pBody',onscroll:()=>{clearTimeout(S.pT);S.pT=setTimeout(()=>{const pb=$('#pBody');if(pb){o.ppos=pb.scrollTop;saveBook(o,true);}},400);}},
+    items.length?items.map(it=>h('div',{class:'p rp','data-id':it.id,text:it.t})):
+      h('div',{class:'empty',text:'لا نصوص ملصقة بعد. الصق نصوص المنصات من ☰ في قسم الأصل.'}));
+  app.replaceChildren(
+    h('div',{class:'top'},
+      h('button',{class:'b',text:'‹ رجوع',onclick:()=>{flushAll();renderProject();}}),
+      h('h1',{text:o.title||p.name}),
+      h('button',{class:'b',text:'أ−',onclick:()=>{ST.fs=Math.max(16,ST.fs-2);saveSettings();openPasted();}}),
+      h('button',{class:'b',text:'أ+',onclick:()=>{ST.fs=Math.min(40,ST.fs+2);saveSettings();openPasted();}})),
+    body);
+  const pb=$('#pBody');if(pb)pb.scrollTop=o.ppos||0;
+}
 
 /* ============ التصدير إلى Word ============ */
 const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
