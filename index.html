@@ -345,6 +345,7 @@ function loginDialog(){
     const em=h('input',{type:'email',placeholder:'البريد الإلكتروني',dir:'ltr',autocomplete:'username',style:'width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);margin:6px 0'});
     const pw=h('input',{type:'password',placeholder:'كلمة المرور',dir:'ltr',autocomplete:'current-password',style:'width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);margin:6px 0'});
     const msg=h('div',{class:'hint',style:'min-height:22px'});
+    const detail=h('div',{class:'hint',style:'direction:ltr;text-align:left;font-size:12px;word-break:break-all'});
     const go=async(up)=>{
       const c=sbClient();if(!c){msg.textContent='تعذّر تحميل خدمة المزامنة';return;}
       const email=em.value.trim(),password=pw.value;if(!email||!password){msg.textContent='اكتب البريد وكلمة المرور';return;}
@@ -354,9 +355,16 @@ function loginDialog(){
           if(!data.session){msg.textContent='أُرسل رابط تأكيد إلى بريدك. اضغطه ثم ارجع هنا واضغط دخول.';return;}}
         else{const {error}=await c.auth.signInWithPassword({email,password});if(error)throw error;}
         close();toast('تم الدخول، تبدأ المزامنة');syncSoon();
-      }catch(e){msg.textContent=arErr(e);}
+      }catch(e){
+        msg.textContent=arErr(e);
+        if(/fetch|network|Failed|Retryable/i.test(String((e&&e.message)||e)+String(e&&e.name))){
+          let d=(e&&e.name?e.name+': ':'')+String((e&&e.message)||e);
+          try{const r=await fetch(SB_URL+'/auth/v1/health',{headers:{apikey:SB_KEY}});d+=' | health '+r.status;}catch(x){d+=' | health FAIL '+(x&&x.message);}
+          detail.textContent=toAr(d);
+        }
+      }
     };
-    sh.append(h('h2',{text:'☁ تسجيل الدخول للمزامنة'}),em,pw,msg,
+    sh.append(h('h2',{text:'☁ تسجيل الدخول للمزامنة'}),em,pw,msg,detail,
       h('div',{class:'row'},h('button',{class:'b',text:'دخول',onclick:()=>go(false)}),h('button',{class:'b alt',text:'إنشاء حساب',onclick:()=>go(true)})),
       h('p',{class:'hint',text:'الحساب خاص بهذا التطبيق وحده، ولا علاقة له بأي تطبيق آخر.'}));
     setTimeout(()=>em.focus(),50);
