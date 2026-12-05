@@ -148,10 +148,12 @@ body.raw .sep,body.raw .ups,body.raw .downs,body.raw .pact,body.raw .ins,body.ra
 .sbx .sa:hover,.sbx .sa:active{background:var(--gl)}
 .bar,.bar.on{display:none!important}
 .cir span{font-size:20px}
-.goS{position:absolute;left:4px;top:4px;width:34px;height:34px;margin:0;padding:0;border:0;background:transparent;color:var(--gold);font-size:22px;line-height:1;cursor:pointer;z-index:2;user-select:none;-webkit-user-select:none}
-.goS:active{opacity:.6}
+.goS{position:absolute;left:4px;top:4px;width:36px;height:36px;font-size:22px;color:var(--gold);z-index:3;box-shadow:0 2px 10px rgba(0,0,0,.18)}
 .frow{display:flex;gap:8px;align-items:center;margin-top:6px}
 .fnm{flex:1;min-width:0;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px;font:13px system-ui,"Geeza Pro",sans-serif;color:var(--mut)}
+.fdel{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.ftr{border:0;background:none;font-size:15px;opacity:.35;cursor:pointer;padding:6px}
+.ftr:hover{opacity:.7}
 </style>
 </head>
 <body data-tab="org">
@@ -866,7 +868,7 @@ function orgClick(e){
   const add=t.closest('.add');
   if(add){setAddAct(add.dataset.aid);return;}
   const blk=t.closest('.blk');
-  setAct(blk?blk.dataset.id:null);
+  setAct(blk&&S.act!==blk.dataset.id?blk.dataset.id:null);
   setAddAct(null);
   if(S.sel){const pe=t.closest('.p');if(pe){S.target=pe.dataset.id;renderIns(false);}}
 }
@@ -974,6 +976,7 @@ function srcClick(e){
   if(e.target.closest('[data-act=jo]')){jumpOrigin(el.dataset.id);e.stopPropagation();return;}
   const st=String(getSelection()).trim();
   const inside=st&&getSelection().anchorNode&&el.contains(getSelection().anchorNode);
+  if(!inside&&S.sel&&!S.sel.partial&&S.sel.sp===el.dataset.id){clearSel();return;}
   pick(el.dataset.id,inside?st:null);
 }
 document.addEventListener('selectionchange',()=>{
@@ -1017,7 +1020,7 @@ function pick(pid,text){
   S.open=false;
   const el=$('#srcBody .p[data-id="'+pid+'"]');el&&el.classList.add('sel');
   S.sel={sb:b.id,sp:pid,text:t,partial:!!text};
-  if(el)el.append(h('button',{class:'goL','data-act':'goL',title:'نقل إلى الأصل',text:'◀'}),h('button',{class:'goS','data-act':'star',title:'فائدة',text:'★'}));
+  if(el)el.append(h('button',{class:'goL','data-act':'goL',title:'نقل إلى الأصل',text:'◀'}),text?null:h('button',{class:'goS cir','data-act':'star',title:'فائدة',text:'★'}));
   syncBar();
   renderIns(false);
 }
@@ -1137,10 +1140,19 @@ function showFaidas(){
         b.faidas.forEach((f,i)=>{total++;
           const nm=h('input',{type:'text',class:'fnm',value:b.title,title:'اسم الكتاب (يمكن تعديله)'});
           nm.addEventListener('change',()=>{renameBook(b,nm.value);draw();});
+          const del=h('div',{class:'fdel'});
+          const trash=h('button',{class:'ftr',title:'حذف الفائدة',text:'🗑'});
+          trash.onclick=()=>{
+            trash.style.display='none';
+            del.append(h('span',{class:'hint',text:'حذف هذه الفائدة؟'}),
+              h('button',{class:'b red sm',text:'تأكيد الحذف',onclick:()=>{b.faidas.splice(i,1);saveBook(b);refreshTaken();draw();}}),
+              h('button',{class:'b alt sm',text:'إلغاء',onclick:()=>{del.replaceChildren();trash.style.display='';}}));
+          };
+          del.append(trash);
           body.append(h('div',{class:'fb'},
-            h('button',{class:'x',text:'✕',onclick:()=>{b.faidas.splice(i,1);saveBook(b);refreshTaken();draw();}}),
             h('div',{text:toAr(total)+'. '+f.t}),
-            h('div',{class:'frow'},nm,h('button',{class:'b alt sm',text:'الموضع',onclick:()=>{close();jumpSource(b.id,f.sp);}}))));
+            h('div',{class:'frow'},nm,h('button',{class:'b alt sm',text:'الموضع',onclick:()=>{close();jumpSource(b.id,f.sp);}})),
+            del));
         });}
       if(!total)body.append(h('div',{class:'empty',text:'لا فوائد بعد. حدّد نصاً في المصدر ثم اضغط ★.'}));
     };
