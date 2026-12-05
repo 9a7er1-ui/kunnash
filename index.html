@@ -494,6 +494,7 @@ function menuDialog(){
       sec('الألوان'),colorsRow,
       sec('التراجع'),h('div',{class:'row',style:'align-items:center'},h('span',{class:'lbl',text:'عدد الإجراءات المحفوظة'}),undoIn),
       sec('روابط المشاريع في المنصات'),linkRow('claude'),linkRow('chatgpt'),linkRow('gemini'),
+      ...(S.pid!=null&&proj()?[sec('الكتب المساندة'),...proj().sourceIds.filter(i=>S.books[i]).map(i=>h('div',{class:'row',style:'align-items:center'},h('span',{class:'lbl',style:'flex:1;margin:0',text:S.books[i].title}),h('button',{class:'b red sm',style:'flex:0 0 auto',text:'حذف',onclick:()=>{close();removeSource(i);}}))),(proj().sourceIds.length?null:h('div',{class:'hint',text:'لا كتب مساندة.'}))]:[]),
       sec('الحساب'),...acc,
       sec('النسخ الاحتياطي'),h('div',{class:'row'},h('button',{class:'b alt',text:'نسخة احتياطية',onclick:()=>{close();backup();}}),h('button',{class:'b alt',text:'استرجاع نسخة',onclick:()=>{close();restore();}})),
       h('div',{class:'row'},h('button',{class:'b alt',text:'إغلاق',onclick:close})));
@@ -894,7 +895,6 @@ function buildSourcePane(){
     h('div',{class:'phead'},
       p.sourceIds.length?sel:h('span',{class:'ttl',text:'المصادر'}),
       h('button',{class:'b sm',text:'＋ كتاب',onclick:addSources}),
-      p.sourceIds.length?h('button',{class:'b alt sm',text:'حذف الكتاب',onclick:removeSource}):null,
       h('div',{class:'sbx'},
         h('input',{type:'search',id:'q',placeholder:'بحث في الكتاب',oninput:()=>srRecompute('src'),onkeydown:e=>{if(e.key==='Enter')srStep('src',1)}}),
         h('span',{class:'sc'},h('span',{id:'qc',class:'cnt'}),
@@ -912,11 +912,11 @@ async function addSources(){
   const p=proj();flushPos();const made=await importInto(p,files,'source');
   if(made.length){S.srcId=made[made.length-1].id;p.lastSrc=S.srcId;saveProjLocal(p);renderProject();toast('أُضيف: '+made.map(b=>b.title).join('، '));}
 }
-async function removeSource(){
-  const b=srcBook();if(!b)return;
+async function removeSource(id){
+  const b=id?S.books[id]:srcBook();if(!b)return;
   if(!await ask('حذف الكتاب «'+b.title+'» من المشروع؟ تبقى الإضافات التي أُخذت منه في الأصل.'))return;
   const p=proj();p.sourceIds=p.sourceIds.filter(i=>i!==b.id);dropRemoteBook(b);delete S.books[b.id];await idbDel('books',b.id);saveProj(p);
-  S.srcId=p.sourceIds[0]||null;S.sel=null;renderProject();
+  if(S.srcId===b.id)S.srcId=p.sourceIds[0]||null;S.sel=null;renderProject();
 }
 function setSource(id){flushPos();S.srcId=id;proj().lastSrc=id;saveProjLocal(proj());S.sel=null;buildSource();syncBar();renderIns(false);}
 function buildSource(){
