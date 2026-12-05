@@ -332,7 +332,7 @@ function startRealtime(c){
 }
 function arErr(e){
   const m=String((e&&e.message)||e||'');
-  if(/Invalid login/i.test(m))return 'البريد أو كلمة المرور غير صحيحة';
+  if(/Invalid login/i.test(m))return 'البريد أو كلمة المرور غير صحيحة. اضغط «إظهار كلمة المرور» وتأكد مما كتبتَ';
   if(/not confirmed/i.test(m))return 'لم يُؤكَّد البريد بعد: افتح رسالة التأكيد في بريدك ثم ارجع';
   if(/already registered|already been registered/i.test(m))return 'هذا البريد مسجَّل من قبل: اضغط دخول';
   if(/at least|weak|short/i.test(m))return 'كلمة المرور قصيرة: اجعلها ٨ أحرف فأكثر';
@@ -342,8 +342,8 @@ function arErr(e){
 }
 function loginDialog(){
   modal((sh,close)=>{
-    const em=h('input',{type:'email',placeholder:'البريد الإلكتروني',dir:'ltr',autocomplete:'username',style:'width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);margin:6px 0'});
-    const pw=h('input',{type:'password',placeholder:'كلمة المرور',dir:'ltr',autocomplete:'current-password',style:'width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);margin:6px 0'});
+    const em=h('input',{type:'email',placeholder:'البريد الإلكتروني',dir:'ltr',autocomplete:'username',autocapitalize:'off',autocorrect:'off',spellcheck:'false',style:'width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);margin:6px 0'});
+    const pw=h('input',{type:'password',placeholder:'كلمة المرور',dir:'ltr',autocomplete:'current-password',autocapitalize:'off',autocorrect:'off',spellcheck:'false',style:'width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);margin:6px 0'});
     const msg=h('div',{class:'hint',style:'min-height:22px'});
     const detail=h('div',{class:'hint',style:'direction:ltr;text-align:left;font-size:12px;word-break:break-all'});
     const go=async(up)=>{
@@ -364,10 +364,26 @@ function loginDialog(){
         }
       }
     };
-    sh.append(h('h2',{text:'☁ تسجيل الدخول للمزامنة'}),em,pw,msg,detail,
+    sh.append(h('h2',{text:'☁ تسجيل الدخول للمزامنة'}),em,pw,
+      h('button',{class:'b alt sm',type:'button',text:'👁 إظهار / إخفاء كلمة المرور',onclick:()=>{pw.type=pw.type==='password'?'text':'password';}}),msg,detail,
       h('div',{class:'row'},h('button',{class:'b',text:'دخول',onclick:()=>go(false)}),h('button',{class:'b alt',text:'إنشاء حساب',onclick:()=>go(true)})),
       h('p',{class:'hint',text:'الحساب خاص بهذا التطبيق وحده، ولا علاقة له بأي تطبيق آخر.'}));
     setTimeout(()=>em.focus(),50);
+  });
+}
+
+function pwDialog(){
+  modal((sh,close)=>{
+    const np=h('input',{type:'password',placeholder:'كلمة المرور الجديدة (٨ أحرف فأكثر)',dir:'ltr',autocomplete:'new-password',autocapitalize:'off',autocorrect:'off',spellcheck:'false',style:'width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);margin:6px 0'});
+    const msg=h('div',{class:'hint',style:'min-height:22px'});
+    sh.append(h('h2',{text:'تغيير كلمة المرور'}),np,
+      h('button',{class:'b alt sm',type:'button',text:'👁 إظهار / إخفاء',onclick:()=>{np.type=np.type==='password'?'text':'password';}}),msg,
+      h('div',{class:'row'},h('button',{class:'b',text:'حفظ',onclick:async()=>{
+        if(np.value.length<8){msg.textContent='اجعلها ٨ أحرف فأكثر';return;}
+        try{const {error}=await sbClient().auth.updateUser({password:np.value});if(error)throw error;close();toast('تم تغيير كلمة المرور');}
+        catch(e){msg.textContent=arErr(e);}
+      }}),h('button',{class:'b alt',text:'إلغاء',onclick:close})));
+    setTimeout(()=>np.focus(),50);
   });
 }
 async function logout(){
@@ -378,7 +394,7 @@ async function logout(){
 function authBar(){
   if(CLOUD_MODE!=='supabase')return null;
   return S.userEmail
-    ?h('div',{class:'card',style:'cursor:default;margin-top:0'},h('div',{class:'grow'},h('div',{class:'mt',text:'☁ مُزامَن مع: '+S.userEmail,style:'direction:ltr;text-align:right'})),h('button',{class:'b alt sm',text:'خروج',onclick:logout}))
+    ?h('div',{class:'card',style:'cursor:default;margin-top:0'},h('div',{class:'grow'},h('div',{class:'mt',text:'☁ مُزامَن مع: '+S.userEmail,style:'direction:ltr;text-align:right'})),h('button',{class:'b alt sm',text:'كلمة المرور',onclick:pwDialog}),h('button',{class:'b alt sm',text:'خروج',onclick:logout}))
     :h('button',{class:'b gold',style:'width:100%;min-height:48px;margin-bottom:10px',text:'☁ تسجيل الدخول للمزامنة بين أجهزتك',onclick:loginDialog});
 }
 
