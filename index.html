@@ -612,8 +612,20 @@ function buildOriginPane(){
     h('div',{class:'phead'},
       h('span',{class:'ttl',text:'الأصل'}),
       h('button',{class:'b alt sm',id:'editBtn',text:S.edit?'✓ إنهاء التعديل':'✎ تعديل',onclick:toggleEdit}),
+      h('button',{class:'b alt sm',text:'📂 ملف الأصل',onclick:importOrigin}),
       h('button',{class:'b sm',text:'تصدير Word',onclick:exportOrigin})),
     h('div',{class:'pbody',id:'orgBody',onclick:orgClick,oninput:orgInput,onscroll:()=>savePos('org'),onwheel:()=>cancelRestore('#orgBody'),ontouchstart:()=>cancelRestore('#orgBody'),onpointerdown:()=>cancelRestore('#orgBody'),onkeydown:()=>cancelRestore('#orgBody')}));
+}
+async function importOrigin(){
+  const p=proj();const old=S.books[p.originBookId];
+  let adds=0;if(old)for(const k in old.adds)adds+=old.adds[k].length;
+  const files=await pickFiles(false);if(!files.length)return;
+  if(adds&&!await ask('استبدال الأصل سيحذف الإضافات الحالية ('+toAr(adds)+'). متابعة؟','استبدال'))return;
+  let r;try{r=await parseFile(files[0]);}catch(e){toast('تعذّرت قراءة الملف: '+(e.message||'ملف غير مدعوم'));return;}
+  flushPos();
+  const b=newBook(p.id,'origin',r.title,r.paras);await persistBookNow(b);
+  if(old){delete S.books[old.id];dropRemoteBook(old);await idbDel('books',old.id);}
+  p.originBookId=b.id;saveProj(p);renderProject();toast('أُضيف الأصل: '+r.title);
 }
 function toggleEdit(){
   S.edit=!S.edit;document.body.classList.toggle('editing',S.edit);
