@@ -128,8 +128,8 @@ body.raw .sep,body.raw .ups,body.raw .downs,body.raw .pact,body.raw .ins,body.ra
 .fsent{opacity:.6}
 .sheet .fbh{margin-top:12px}
 
-.p.hit{background:rgba(255,196,0,.18)}
-.p.cur{background:rgba(255,196,0,.42)}
+::highlight(hit-origin),::highlight(hit-src){background:rgba(255,196,0,.4);color:inherit}
+::highlight(cur-origin),::highlight(cur-src){background:#ff9f1a;color:#000}
 .add .arow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .add .arow .x{float:none;min-width:30px}
 .apact{display:none;gap:4px;margin-inline-start:auto}
@@ -1407,31 +1407,61 @@ function moveSelBlock(a,b,dir){
 /* ============ البحث: كل جهة على حدة مع العدّاد والأسهم ============ */
 const SR={origin:{q:'',hits:[],idx:-1},src:{q:'',hits:[],idx:-1}};
 function srBook(scope){return scope==='origin'?origin():srcBook();}
+function nmap(str){let out='',map=[];for(let i=0;i<str.length;i++){const n=nz(str[i]);if(n===''||n.length!==1&&false)continue;out+=n;map.push(i);}return{out,map};}
 function srRecompute(scope){
   const b=srBook(scope),inp=$(scope==='origin'?'#oq':'#q');
   const q=(inp&&b)?nz(inp.value.trim()):'';
-  SR[scope]={q,hits:(q&&b)?b.paras.filter(p=>nz(p.t).includes(q)).map(p=>p.id):[],idx:-1};
+  const hits=[];
+  if(q&&b)for(const p of b.paras){const t=nmap(p.t).out;let i=t.indexOf(q),k=0;while(i>=0){hits.push({id:p.id,k:k++});i=t.indexOf(q,i+q.length);}}
+  SR[scope]={q,hits,idx:-1};
   paintHits();updateSrCount(scope);
+}
+function srRanges(el,q){
+  const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),nodes=[];let full='',n;
+  while(n=w.nextNode()){if(n.parentElement&&n.parentElement.closest('.star,button'))continue;nodes.push({n,s:full.length});full+=n.data;}
+  const m=nmap(full),res=[];
+  const at=g=>{let lo=0,hi=nodes.length-1;while(lo<hi){const mid=(lo+hi+1)>>1;if(nodes[mid].s<=g)lo=mid;else hi=mid-1;}return[nodes[lo].n,g-nodes[lo].s];};
+  let i=m.out.indexOf(q);
+  while(i>=0){
+    const gs=m.map[i],ge=m.map[i+q.length-1]+1;
+    try{const [n1,o1]=at(gs),[n2,o2]=at(ge-1);const r=document.createRange();r.setStart(n1,o1);r.setEnd(n2,o2+1);res.push(r);}catch(e){}
+    i=m.out.indexOf(q,i+q.length);
+  }
+  return res;
 }
 function srStep(scope,dir){
   const s=SR[scope];
   if(!s.hits.length){if(s.q)toast('لا نتائج');return;}
   if(s.idx<0)s.idx=dir>0?0:s.hits.length-1;
   else s.idx=(s.idx+dir+s.hits.length)%s.hits.length;
-  paintHits();updateSrCount(scope);
-  const el=$((scope==='origin'?'#orgBody':'#srcBody')+' .p[data-id="'+s.hits[s.idx]+'"]');
-  if(el)el.scrollIntoView({block:'center',behavior:'smooth'});
+  const cur=paintHits();updateSrCount(scope);
+  const body=$(scope==='origin'?'#orgBody':'#srcBody');
+  if(body){
+    let rect=cur&&cur[scope]?cur[scope].getBoundingClientRect():null;
+    if(!rect||!rect.height){const el=body.querySelector('.p[data-id="'+s.hits[s.idx].id+'"]');rect=el&&el.getBoundingClientRect();}
+    if(rect){const br=body.getBoundingClientRect();body.scrollTop+=rect.top-(br.top+br.height*0.4);}
+  }
 }
 function updateSrCount(scope){
   const s=SR[scope],c=$(scope==='origin'?'#oqc':'#qc');if(!c)return;
   c.textContent=s.hits.length?((s.idx<0?'':toAr(s.idx+1)+' من ')+toAr(s.hits.length)):(s.q?'٠':'');
 }
 function paintHits(){
+  const cur={};
+  if(!window.CSS||!CSS.highlights||typeof Highlight==='undefined')return cur;
   for(const scope of ['origin','src']){
-    const s=SR[scope],body=$(scope==='origin'?'#orgBody':'#srcBody');if(!body)continue;
-    body.querySelectorAll('.p.hit,.p.cur').forEach(e=>e.classList.remove('hit','cur'));
-    s.hits.forEach((id,k)=>{const el=body.querySelector('.p[data-id="'+id+'"]');if(el){el.classList.add('hit');if(k===s.idx)el.classList.add('cur');}});
+    const s=SR[scope],body=$(scope==='origin'?'#orgBody':'#srcBody');
+    const H=new Highlight(),C=new Highlight();
+    if(body&&s.q&&s.hits.length){
+      const ids=[...new Set(s.hits.map(x=>x.id))],cache={};
+      for(const id of ids){const el=body.querySelector('.p[data-id="'+id+'"]');if(el)cache[id]=srRanges(el,s.q);}
+      for(const id in cache)cache[id].forEach(r=>H.add(r));
+      const ch=s.hits[s.idx];
+      if(ch&&cache[ch.id]&&cache[ch.id][ch.k]){C.add(cache[ch.id][ch.k]);cur[scope]=cache[ch.id][ch.k];}
+    }
+    CSS.highlights.set('hit-'+scope,H);CSS.highlights.set('cur-'+scope,C);
   }
+  return cur;
 }
 
 /* ============ النصوص الملصقة: كتاب للقراءة منفصل ============ */
