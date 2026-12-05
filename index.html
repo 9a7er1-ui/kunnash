@@ -392,10 +392,16 @@ async function logout(){
   REM=null;S.cloud=false;S.userEmail='';renderHome();
 }
 function authBar(){
-  if(CLOUD_MODE!=='supabase')return null;
-  return S.userEmail
-    ?h('div',{class:'card',style:'cursor:default;margin-top:0'},h('div',{class:'grow'},h('div',{class:'mt',text:'☁ مُزامَن مع: '+S.userEmail,style:'direction:ltr;text-align:right'})),h('button',{class:'b alt sm',text:'كلمة المرور',onclick:pwDialog}),h('button',{class:'b alt sm',text:'خروج',onclick:logout}))
-    :h('button',{class:'b gold',style:'width:100%;min-height:48px;margin-bottom:10px',text:'☁ تسجيل الدخول للمزامنة بين أجهزتك',onclick:loginDialog});
+  if(CLOUD_MODE!=='supabase'||S.userEmail)return null;
+  return h('button',{class:'b gold',style:'width:100%;min-height:48px;margin-bottom:10px',text:'☁ تسجيل الدخول للمزامنة بين أجهزتك',onclick:loginDialog});
+}
+function menuDialog(){
+  modal((sh,close)=>{
+    sh.append(h('h2',{text:'الإعدادات'}),
+      h('div',{class:'mt',text:'☁ مُزامَن مع: '+S.userEmail,style:'direction:ltr;text-align:right;margin-bottom:6px'}),
+      h('button',{class:'b alt',style:'width:100%;min-height:48px;margin:6px 0',text:'تعديل كلمة المرور',onclick:()=>{close();pwDialog();}}),
+      h('button',{class:'b red',style:'width:100%;min-height:48px;margin:6px 0',text:'خروج',onclick:()=>{close();logout();}}));
+  });
 }
 
 /* ============ نوافذ وإشعارات ============ */
@@ -473,7 +479,8 @@ function counts(p){
 function renderHome(){
   S.pid=null;document.body.dataset.tab='src';document.body.classList.remove('editing');
   app.replaceChildren(
-    h('div',{class:'top'},h('h1',{text:'ربط الكتب'})),
+    h('div',{class:'top'},h('h1',{text:'ربط الكتب'}),
+      (CLOUD_MODE==='supabase'&&S.userEmail)?h('button',{class:'b',style:'min-width:44px;font-size:22px;padding:0 10px',text:'☰',title:'الإعدادات',onclick:menuDialog}):null),
     h('div',{class:'home'},
       authBar(),
       h('button',{class:'b gold',style:'width:100%;min-height:52px;font-size:19px',text:'＋ مشروع جديد',onclick:newProjectDialog}),
