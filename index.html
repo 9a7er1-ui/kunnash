@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ربط الكتب</title>
+<title>كُنّاش</title>
 <style>
 :root{--g:#1f4e3d;--g2:#2d6a53;--gl:#e6f2eb;--gold:#b8892e;--bg:#f7f3ea;--card:#fffdf8;--tx:#1d1d1b;--mut:#6d6a60;--line:#e3dcc9;--fs:22px;--warn:#a33a2a}
 @media (prefers-color-scheme:dark){:root{--bg:#161a18;--card:#1e2421;--tx:#ece8dc;--mut:#9a978c;--line:#323a36;--gl:#233a2f;--g:#2d6a53;--g2:#3a8468}}
@@ -521,10 +521,11 @@ function counts(p){
 function renderHome(){
   S.pid=null;document.body.dataset.tab='src';document.body.classList.remove('editing');
   app.replaceChildren(
-    h('div',{class:'top'},h('h1',{text:'ربط الكتب'}),
+    h('div',{class:'top'},h('h1',{text:'كُنّاش'}),
       h('button',{class:'b',style:'min-width:44px;font-size:20px;padding:0 10px',text:'🗂',title:'المشاريع',onclick:projectsDialog}),
       h('button',{class:'b',style:'min-width:44px;font-size:22px;padding:0 10px',text:'☰',title:'الإعدادات',onclick:menuDialog})),
     h('div',{class:'home'},
+      h('p',{class:'hint',text:'نصوص منتقاة وإضافات محررة لإعداد الكتب والدروس والمحاضرات'}),
       authBar(),
       h('button',{class:'b gold',style:'width:100%;min-height:52px;font-size:19px',text:'＋ مشروع جديد',onclick:newProjectDialog}),
       S.projects.length?S.projects.map(p=>h('div',{class:'card',onclick:()=>openProject(p.id)},
@@ -570,7 +571,7 @@ const safeName=s=>s.replace(/[^\p{L}\p{N} ._-]/gu,' ').replace(/\s+/g,' ').trim(
 async function backup(){
   flushAll();
   const data=JSON.stringify({v:1,projects:S.projects,books:Object.values(S.books)});
-  const ok=await saveFile('نسخة احتياطية ربط الكتب.json',new Blob([data],{type:'application/json'}));
+  const ok=await saveFile('نسخة احتياطية كُنّاش.json',new Blob([data],{type:'application/json'}));
   if(ok)toast('جاهزة النسخة الاحتياطية');
 }
 async function restore(){
