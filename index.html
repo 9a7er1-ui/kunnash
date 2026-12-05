@@ -132,6 +132,9 @@ body.raw .sep,body.raw .ups,body.raw .downs,body.raw .pact,body.raw .ins,body.ra
 .add.on{outline:2px solid var(--gold);outline-offset:-2px}
 .readbook{padding:18px 22px}
 .rp{border-bottom:0;padding:8px 6px;font-size:var(--fs);line-height:2.1}
+.p.sel{padding-inline-start:44px;position:relative}
+.goL{position:absolute;left:6px;top:50%;transform:translateY(-50%);width:32px;height:32px;padding:0;border-radius:50%;border:1px solid var(--gold);background:var(--paper,#fff);color:var(--gold);font-size:15px;line-height:1;cursor:pointer;user-select:none;-webkit-user-select:none;z-index:2;display:flex;align-items:center;justify-content:center}
+.goL:active{transform:translateY(-50%) scale(.92)}
 </style>
 </head>
 <body data-tab="src">
@@ -875,8 +878,6 @@ function buildSourcePane(){
       h('button',{class:'b gold sm',text:'★ الفوائد',onclick:showFaidas}),
       h('input',{type:'search',id:'q',placeholder:'بحث في الكتاب',oninput:()=>srRecompute('src'),onkeydown:e=>{if(e.key==='Enter')srStep('src',1)}}),
       h('span',{id:'qc',class:'hint',style:'margin:0'}),
-      h('button',{class:'b alt sm',text:'▲',title:'السابق',onclick:()=>srStep('src',-1)}),
-      h('button',{class:'b alt sm',text:'▼',title:'التالي',onclick:()=>srStep('src',1)}),
       h('button',{class:'b alt sm exp',title:'تكبير / تصغير',text:'⛶',onclick:()=>toggleExpand('src')})),
     h('div',{class:'pbody',id:'srcBody',onclick:srcClick,onscroll:()=>savePos('src'),onwheel:()=>cancelRestore('#srcBody'),ontouchstart:()=>cancelRestore('#srcBody'),onpointerdown:()=>cancelRestore('#srcBody'),onkeydown:()=>cancelRestore('#srcBody')}),
     h('div',{class:'bar',id:'bar'},
@@ -923,6 +924,7 @@ function refreshTaken(){
 }
 function srcClick(e){
   const el=e.target.closest('.p');if(!el)return;
+  if(e.target.closest('[data-act=goL]')){e.stopPropagation();openIns();return;}
   if(e.target.closest('[data-act=jo]')){jumpOrigin(el.dataset.id);e.stopPropagation();return;}
   const st=String(getSelection()).trim();
   const inside=st&&getSelection().anchorNode&&el.contains(getSelection().anchorNode);
@@ -963,11 +965,20 @@ function pick(pid,text){
   const p=b.paras[IX[b.id].get(pid)];if(!p)return;
   const t=text||p.t;
   const same=S.sel&&S.sel.sp===pid&&S.sel.text===t;
+  if(same)return;
   document.querySelectorAll('#srcBody .p.sel').forEach(x=>x.classList.remove('sel'));
+  hideGoL();
+  S.open=false;
   const el=$('#srcBody .p[data-id="'+pid+'"]');el&&el.classList.add('sel');
   S.sel={sb:b.id,sp:pid,text:t,partial:!!text};
+  if(el)el.append(h('button',{class:'goL','data-act':'goL',title:'نقل إلى الأصل',text:'◀'}));
   syncBar();
-  if(same){return;}
+  renderIns(false);
+}
+function hideGoL(){document.querySelectorAll('#srcBody .goL').forEach(x=>x.remove());}
+function openIns(){
+  if(!S.sel)return;
+  S.open=true;
   /* الأصل لا يتحرك: يبقى مكانه، وتظهر أدوات الإضافة عند الفقرة التي أنت عندها */
   if(narrow())setTab('org');
   const keep=S.target&&blkEl(S.target)&&inView(blkEl(S.target));
@@ -990,7 +1001,7 @@ function suggestHere(){
   S.target=sg;renderIns(true);
 }
 function clearSel(){
-  S.sel=null;document.querySelectorAll('#srcBody .p.sel').forEach(x=>x.classList.remove('sel'));
+  S.sel=null;S.open=false;hideGoL();document.querySelectorAll('#srcBody .p.sel').forEach(x=>x.classList.remove('sel'));
   try{getSelection().removeAllRanges()}catch(e){}
   syncBar();renderIns(false);if(narrow())setTab('src');
 }
@@ -1001,7 +1012,7 @@ function syncBar(){
 }
 function renderIns(scroll){
   document.querySelectorAll('#orgBody .ins').forEach(x=>x.remove());
-  if(!S.sel||!S.target)return;
+  if(!S.sel||!S.target||!S.open)return;
   const blk=blkEl(S.target);if(!blk)return;
   const ins=h('div',{class:'ins'},
     h('div',{class:'t',text:S.sel.partial?'سيُضاف المقطع المحدد تحت هذه الفقرة:':'ستُضاف الفقرة تحت هذه الفقرة:'}),
@@ -1026,7 +1037,7 @@ function addPassage(){
   const o=origin(),b=S.books[S.sel.sb],pid=S.target;
   const a={id:uid(),t:S.sel.text,sb:b.id,sp:S.sel.sp,st:b.title,pos:'down',ts:Date.now()};
   const na=Object.assign({},o.adds);na[pid]=(na[pid]||[]).concat([a]);
-  S.sel=null;
+  S.sel=null;S.open=false;hideGoL();
   document.querySelectorAll('#srcBody .p.sel').forEach(x=>x.classList.remove('sel'));
   try{getSelection().removeAllRanges()}catch(e){}
   syncBar();
@@ -1041,7 +1052,7 @@ function addFaida(){
   if(b.faidas.some(f=>f.sp===S.sel.sp&&f.t===S.sel.text)){toast('هذه الفائدة محفوظة من قبل');return;}
   b.faidas.push({id:uid(),t:S.sel.text,sp:S.sel.sp});saveBook(b);
   toast('حُفظت في فوائد «'+clip(b.title,30)+'»');
-  S.sel=null;refreshTaken();document.querySelectorAll('#srcBody .p.sel').forEach(x=>x.classList.remove('sel'));
+  S.sel=null;S.open=false;hideGoL();refreshTaken();document.querySelectorAll('#srcBody .p.sel').forEach(x=>x.classList.remove('sel'));
   try{getSelection().removeAllRanges()}catch(e){}
   syncBar();renderIns(false);
 }
