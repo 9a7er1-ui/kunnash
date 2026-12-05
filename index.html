@@ -140,6 +140,12 @@ body.raw .sep,body.raw .ups,body.raw .downs,body.raw .pact,body.raw .ins,body.ra
 .p.sel{padding-inline-start:44px;position:relative}
 .goL{position:absolute;left:4px;top:0;bottom:0;width:34px;margin:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--gold);font-size:18px;line-height:1;cursor:pointer;user-select:none;-webkit-user-select:none;z-index:2;display:flex;align-items:center;justify-content:center}
 .goL:active{opacity:.6}
+.sbx{position:relative;flex:1;min-width:150px;display:flex;align-items:center}
+.sbx input[type=search]{width:100%;padding-inline-end:118px}
+.sbx .sc{position:absolute;inset-inline-end:6px;top:0;bottom:0;display:flex;align-items:center;gap:0}
+.sbx .cnt{font-size:12px;color:var(--mut);white-space:nowrap;margin-inline-end:2px}
+.sbx .sa{border:0;background:transparent;color:var(--g2);font-size:11px;width:26px;height:26px;padding:0;border-radius:50%;cursor:pointer;line-height:1}
+.sbx .sa:hover,.sbx .sa:active{background:var(--gl)}
 </style>
 </head>
 <body data-tab="org">
@@ -735,10 +741,11 @@ function buildOriginPane(){
   return h('div',{class:'pane',id:'orgPane'},
     h('div',{class:'phead'},
       h('span',{class:'ttl',style:'cursor:pointer',title:'النصوص الملصقة',text:(o&&o.title)||'الأصل',onclick:openPasted}),
-      h('input',{type:'search',id:'oq',placeholder:'بحث في الأصل',oninput:()=>srRecompute('origin'),onkeydown:e=>{if(e.key==='Enter')srStep('origin',1)}}),
-      h('span',{id:'oqc',class:'hint',style:'margin:0'}),
-      h('button',{class:'b alt sm',text:'▲',title:'السابق',onclick:()=>srStep('origin',-1)}),
-      h('button',{class:'b alt sm',text:'▼',title:'التالي',onclick:()=>srStep('origin',1)}),
+      h('div',{class:'sbx'},
+        h('input',{type:'search',id:'oq',placeholder:'بحث في الأصل',oninput:()=>srRecompute('origin'),onkeydown:e=>{if(e.key==='Enter')srStep('origin',1)}}),
+        h('span',{class:'sc'},h('span',{id:'oqc',class:'cnt'}),
+          h('button',{class:'sa',text:'▲',title:'السابق',onclick:()=>srStep('origin',-1)}),
+          h('button',{class:'sa',text:'▼',title:'التالي',onclick:()=>srStep('origin',1)}))),
       h('button',{class:'b alt sm',id:'rawBtn',title:'عرض الأصل كما هو',text:'👁',onclick:toggleRaw}),
       h('button',{class:'b alt sm exp',title:'تكبير / تصغير',text:'⛶',onclick:()=>toggleExpand('org')}),
       h('button',{class:'b alt sm',title:'خيارات الأصل',text:'☰',onclick:e=>showPop(e.currentTarget,[
@@ -882,8 +889,11 @@ function buildSourcePane(){
       h('button',{class:'b sm',text:'＋ كتاب',onclick:addSources}),
       p.sourceIds.length?h('button',{class:'b alt sm',text:'حذف الكتاب',onclick:removeSource}):null,
       h('button',{class:'b gold sm',text:'★ الفوائد',onclick:showFaidas}),
-      h('input',{type:'search',id:'q',placeholder:'بحث في الكتاب',oninput:()=>srRecompute('src'),onkeydown:e=>{if(e.key==='Enter')srStep('src',1)}}),
-      h('span',{id:'qc',class:'hint',style:'margin:0'}),
+      h('div',{class:'sbx'},
+        h('input',{type:'search',id:'q',placeholder:'بحث في الكتاب',oninput:()=>srRecompute('src'),onkeydown:e=>{if(e.key==='Enter')srStep('src',1)}}),
+        h('span',{class:'sc'},h('span',{id:'qc',class:'cnt'}),
+          h('button',{class:'sa',text:'▲',title:'السابق',onclick:()=>srStep('src',-1)}),
+          h('button',{class:'sa',text:'▼',title:'التالي',onclick:()=>srStep('src',1)}))),
       h('button',{class:'b alt sm exp',title:'تكبير / تصغير',text:'⛶',onclick:()=>toggleExpand('src')})),
     h('div',{class:'pbody',id:'srcBody',onclick:srcClick,onscroll:()=>savePos('src'),onwheel:()=>cancelRestore('#srcBody'),ontouchstart:()=>cancelRestore('#srcBody'),onpointerdown:()=>cancelRestore('#srcBody'),onkeydown:()=>cancelRestore('#srcBody')}),
     h('div',{class:'bar',id:'bar'},
