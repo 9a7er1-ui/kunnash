@@ -463,6 +463,29 @@ function authBar(){
   if(CLOUD_MODE!=='supabase'||S.userEmail)return null;
   return h('button',{class:'b gold',style:'width:100%;min-height:48px;margin-bottom:10px',text:'☁ تسجيل الدخول للمزامنة بين أجهزتك',onclick:loginDialog});
 }
+function delBooksBox(close){
+  const p=proj(),box=h('div'),list=h('div',{style:'display:none'});
+  const tog=h('button',{class:'b alt',style:'width:100%;margin-top:10px',text:'حذف الكتب ▾'});
+  tog.onclick=()=>{const on=list.style.display==='none';list.style.display=on?'block':'none';tog.textContent=on?'حذف الكتب ▴':'حذف الكتب ▾';};
+  const draw=()=>{
+    list.replaceChildren();
+    const ids=p.sourceIds.filter(i=>S.books[i]);
+    if(!ids.length){list.append(h('div',{class:'hint',text:'لا كتب مساندة.'}));return;}
+    ids.forEach(i=>{
+      const row=h('div',{class:'row',style:'align-items:center'});
+      const lab=h('span',{class:'lbl',style:'flex:1;margin:0',text:S.books[i].title});
+      const btn=h('button',{class:'b red sm',style:'flex:0 0 auto',text:'حذف'});
+      const no=h('button',{class:'b alt sm',style:'flex:0 0 auto;display:none',text:'إلغاء'});
+      btn.onclick=()=>{
+        if(btn.dataset.c!=='1'){btn.dataset.c='1';btn.textContent='تأكيد الحذف';no.style.display='';return;}
+        close();removeSource(i,true);
+      };
+      no.onclick=()=>{btn.dataset.c='';btn.textContent='حذف';no.style.display='none';};
+      row.append(lab,no,btn);list.append(row);
+    });
+  };
+  draw();box.append(tog,list);return box;
+}
 function menuDialog(){
   modal((sh,close)=>{
     const again=()=>{close();menuDialog();};
@@ -494,7 +517,7 @@ function menuDialog(){
       sec('الألوان'),colorsRow,
       sec('التراجع'),h('div',{class:'row',style:'align-items:center'},h('span',{class:'lbl',text:'عدد الإجراءات المحفوظة'}),undoIn),
       sec('روابط المشاريع في المنصات'),linkRow('claude'),linkRow('chatgpt'),linkRow('gemini'),
-      ...(S.pid!=null&&proj()?[sec('الكتب المساندة'),...proj().sourceIds.filter(i=>S.books[i]).map(i=>h('div',{class:'row',style:'align-items:center'},h('span',{class:'lbl',style:'flex:1;margin:0',text:S.books[i].title}),h('button',{class:'b red sm',style:'flex:0 0 auto',text:'حذف',onclick:()=>{close();removeSource(i);}}))),(proj().sourceIds.length?null:h('div',{class:'hint',text:'لا كتب مساندة.'}))]:[]),
+      ...(S.pid!=null&&proj()?[delBooksBox(close)]:[]),
       sec('الحساب'),...acc,
       sec('النسخ الاحتياطي'),h('div',{class:'row'},h('button',{class:'b alt',text:'نسخة احتياطية',onclick:()=>{close();backup();}}),h('button',{class:'b alt',text:'استرجاع نسخة',onclick:()=>{close();restore();}})),
       h('div',{class:'row'},h('button',{class:'b alt',text:'إغلاق',onclick:close})));
@@ -912,9 +935,9 @@ async function addSources(){
   const p=proj();flushPos();const made=await importInto(p,files,'source');
   if(made.length){S.srcId=made[made.length-1].id;p.lastSrc=S.srcId;saveProjLocal(p);renderProject();toast('أُضيف: '+made.map(b=>b.title).join('، '));}
 }
-async function removeSource(id){
+async function removeSource(id,confirmed){
   const b=id?S.books[id]:srcBook();if(!b)return;
-  if(!await ask('حذف الكتاب «'+b.title+'» من المشروع؟ تبقى الإضافات التي أُخذت منه في الأصل.'))return;
+  if(!confirmed&&!await ask('حذف الكتاب «'+b.title+'» من المشروع؟ تبقى الإضافات التي أُخذت منه في الأصل.'))return;
   const p=proj();p.sourceIds=p.sourceIds.filter(i=>i!==b.id);dropRemoteBook(b);delete S.books[b.id];await idbDel('books',b.id);saveProj(p);
   if(S.srcId===b.id)S.srcId=p.sourceIds[0]||null;S.sel=null;renderProject();
 }
