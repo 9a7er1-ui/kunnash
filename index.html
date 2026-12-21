@@ -397,7 +397,7 @@ async function syncRemoteOnce(){
       const l=S.books[r.id];
       if(!l||(r.ts||0)>(l.ts||0)){
         const nb=await pullBook(r);
-        if(nb){if(l&&l.pos)nb.pos=l.pos;else if(POS[nb.id])nb.pos=POS[nb.id];S.books[nb.id]=nb;reindex(nb);idbPut('books',nb);changed=true;if(S.pid===nb.projectId)openChanged=true;}
+        if(nb){if(l&&l.pos)nb.pos=l.pos;else if(POS[nb.id])nb.pos=POS[nb.id];fixBook(nb);S.books[nb.id]=nb;reindex(nb);idbPut('books',nb);changed=true;if(S.pid===nb.projectId)openChanged=true;}
       }else if((l.ts||0)>(r.ts||0)){FULL[l.id]=true;pushBook(l);}
     }
     for(const b of Object.values(S.books))if(!bk.some(r=>r.id===b.id)&&S.projects.some(p=>p.id===b.projectId)){FULL[b.id]=true;pushBook(b);}
@@ -655,7 +655,17 @@ addEventListener('keydown',e=>{
 
 /* ============ استيراد الكتب ============ */
 const digits=s=>s.replace(/[0-9]/g,d=>AR[d]);
-function cleanText(t){return digits(t.replace(/ /g,' ').replace(/\s+/g,' ').trim());}
+/* علامات المصحف العثماني تُحوَّل إلى علامات الرسم العادي: ۡ←ْ  ٞ←ٌ  ٗ←ً  ٖ←ٍ  ۢ←ْ  ٱ←ا  وتُحذف ۥ ۦ */
+const UTHM={'\u06E1':'\u0652','\u065E':'\u064C','\u0657':'\u064B','\u0656':'\u064D','\u06E2':'\u0652','\u0671':'\u0627'};
+const stdT=t=>typeof t==='string'?t.replace(/[\u06E1\u065E\u0657\u0656\u06E2\u0671]/g,c=>UTHM[c]).replace(/[\u06E5\u06E6]/g,''):t;
+function fixBook(b){
+  let ch=false;
+  const ps=b.paras.map(p=>{const t=stdT(p.t);if(t!==p.t){ch=true;return Object.assign({},p,{t});}return p;});
+  if(ch)b.paras=ps;
+  if(b.faidas)for(const f of b.faidas){const t=stdT(f.t);if(t!==f.t){f.t=t;ch=true;}}
+  return ch;
+}
+function cleanText(t){return stdT(digits(t.replace(/ /g,' ').replace(/\s+/g,' ').trim()));}
 async function parseFile(file){
   const name=file.name.replace(/\.[^.]+$/,'');
   const out=[];
@@ -770,7 +780,7 @@ async function restore(){
   try{
     const d=JSON.parse(await f.text());if(!d.projects||!d.books)throw 0;
     for(const p of d.projects){const i=S.projects.findIndex(x=>x.id===p.id);if(i>=0)S.projects[i]=p;else S.projects.push(p);saveProj(p);}
-    for(const b of d.books){S.books[b.id]=b;reindex(b);await persistBookNow(b);}
+    for(const b of d.books){fixBook(b);S.books[b.id]=b;reindex(b);await persistBookNow(b);}
     toast('تم الاسترجاع');renderHome();
   }catch(e){toast('هذا الملف ليس نسخة احتياطية صالحة');}
 }
@@ -1999,7 +2009,7 @@ async function exportFaidas(){
   applyTheme();
   await openDB();
   S.projects=(await idbAll('projects')).sort((a,b)=>b.created-a.created);
-  for(const b of await idbAll('books')){if(POS[b.id])b.pos=POS[b.id];if(POS['pp_'+b.id]!=null)b.ppos=POS['pp_'+b.id];S.books[b.id]=b;reindex(b);}
+  for(const b of await idbAll('books')){if(POS[b.id])b.pos=POS[b.id];if(POS['pp_'+b.id]!=null)b.ppos=POS['pp_'+b.id];if(fixBook(b))idbPut('books',b);S.books[b.id]=b;reindex(b);}
   paintBookColors();
   const last=S.projects.find(p=>p.open&&p.originBookId&&S.books[p.originBookId]);
   if(last)openProject(last.id);else renderHome();
