@@ -1774,18 +1774,20 @@ function showTocBack(scope){
    والضغط على باب يفتح الكتاب على عنوانه وأول حديث تحته. */
 const CHRE=/^[\s(\[﴿\d٠-٩)\]﴾\-–.:،]*(باب|كتاب|فصل|ابواب)(\s|$)/;
 const CHC=new WeakMap();
+const FRONT=/^[\s(\[﴿\d٠-٩)\]﴾\-–.:،]*(ال)?(مقدم|خاتم|محتو|فهرس)/;
 function chapList(b){
   let c=CHC.get(b);if(c&&c.paras===b.paras)return c.list;
-  const list=[];
+  const list=[],heads=[];
   b.paras.forEach((p,i)=>{
     const t=(p.t||'').trim();if(!t||isToc(t)||p.mine||p.from==='src')return;
-    const n=nz(t);let lv=0;
-    if(p.h)lv=Math.min(3,p.h);
-    else if(t.length<=170&&CHRE.test(n))lv=/^[\s(\[﴿\d٠-٩)\]﴾\-–.:،]*(كتاب|ابواب)/.test(n)?1:2;
-    if(lv)list.push({i,id:p.id,t:t.length>140?t.slice(0,140)+'…':t,lv});
+    const n=nz(t);if(FRONT.test(n))return;
+    const it=lv=>({i,id:p.id,t:t.length>140?t.slice(0,140)+'…':t,lv});
+    if(t.length<=170&&CHRE.test(n))list.push(it(/^[\s(\[﴿\d٠-٩)\]﴾\-–.:،]*(كتاب|ابواب)/.test(n)?1:2));
+    else if(p.h)heads.push(it(Math.min(3,p.h)));
   });
-  /* لا عناوين في المتن؟ نستعمل أسطر الفهرس نفسها */
-  if(!list.length)b.paras.forEach((p,i)=>{if(isToc(p.t))list.push({i,id:p.id,t:p.t.replace(TOCRE,'').trim(),lv:2,toc:true});});
+  /* لا أبواب بهذه الصيغة؟ نستعمل عناوين Word، ثم أسطر الفهرس نفسها (دون المقدمة والخاتمة والمحتوى) */
+  if(!list.length)list.push(...heads);
+  if(!list.length)b.paras.forEach((p,i)=>{if(isToc(p.t)){const t=p.t.replace(TOCRE,'').trim();if(t&&!FRONT.test(nz(t)))list.push({i,id:p.id,t,lv:2,toc:true});}});
   CHC.set(b,{paras:b.paras,list});return list;
 }
 function chapDialog(scope){
