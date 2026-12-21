@@ -1844,6 +1844,9 @@ function ckey(t){
   return k.split(/\s+/).filter(Boolean).map(w=>w==='الرسول'?'رسول':w).filter(w=>!SHSTOP.has(w)).join(' ');
 }
 const BADRQ=new Map();BADRT.forEach((t,i)=>{const k=ckey(t);if(!BADRQ.has(k))BADRQ.set(k,[]);BADRQ.get(k).push(i+1);});
+/* أبواب متقاربة الاسم تُعدّ هي نفسها باب البدر؛ وأسطر ليست أبوابًا لا تُرقَّم */
+const SHAL={'تختم':ckey('باب ما جاء في أن النبي ﷺ كان يتختم في يمينه'),'وضوء':ckey('باب ما جاء في صفة وضوء رسول الله ﷺ عند الطعام'),'نومه':'نوم'};
+const SHIGN=new Set(['من ابواب الحياه','الحجامه نعم']);
 const SHC=new WeakMap();
 function shNums(b){
   let c=SHC.get(b);if(c&&c.paras===b.paras)return c.map;
@@ -1852,7 +1855,8 @@ function shNums(b){
     const t=(p.t||'').trim();if(!t||t.length>170||p.mine||p.from==='src')continue;
     if(/^[(\[﴿\s]*[\d٠-٩]+\s*[)\]﴾\-–.:ـ]/.test(t))continue;
     if(!/^[\s(\[﴿\-–]*باب(\s|$)/.test(nz(t.replace(TOCRE,''))))continue;
-    const core=ckey(t);if(!core)continue;
+    let core=ckey(t);if(!core||SHIGN.has(core))continue;
+    core=SHAL[core]||core;
     cand.push({id:p.id,core,idx:ts.has(p.id)});
   }
   const hit=new Set();let nh=0;
