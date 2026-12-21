@@ -1549,7 +1549,7 @@ function srcRows(){
 }
 function orgRows(){
   return [
-    [['فائدة','bulb',orgFaida,'faida'],['تعديل','edit',orgEdit,'edit'],['أعلى','up',sn=>orgMove(sn,-1),'mv'],['أسفل','down',sn=>orgMove(sn,1),'mv'],['حذف','trash',orgDel,'del']],
+    [['فائدة','bulb',orgFaida,'faida'],['صحة الحديث','shield',srcGrade,'grade'],['تعديل','edit',orgEdit,'edit'],['أعلى','up',sn=>orgMove(sn,-1),'mv'],['أسفل','down',sn=>orgMove(sn,1),'mv'],['حذف','trash',orgDel,'del']],
     PLATS.map(([k,label,img])=>[label,img(),sn=>{sendTo(k,sn.text,null);},'pl'])
   ];
 }
