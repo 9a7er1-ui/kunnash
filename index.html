@@ -1038,7 +1038,7 @@ function buildBlk(o,p){
   const isSrc=p.from==='src';
   const pe=h('div',{class:'p'+(p.h?' h h'+p.h:'')+(p.mine?' mine':'')+(isSrc?' srcp':'')+(p.faded?' faded':'')+(p.sent?' sent':''),'data-id':p.id,'data-sb':isSrc?p.sb:null,text:p.t});
   if(p.mine)pe.contentEditable='true';
-  else if(!isSrc&&isToc(p.t)){setTxt(pe,p.t);pe.prepend(tocArrow());}
+  else if(!isSrc&&tocSet(origin()).has(p.id)){setTxt(pe,p.t);pe.prepend(tocArrow());}
   const blk=h('div',{class:'blk','data-id':p.id},h('div',{class:'gap'}),pe);
   blk._p=p;blk._pe=pe;return blk;
 }
@@ -1155,7 +1155,8 @@ function buildSource(){
   const body=$('#srcBody');if(!body)return;vlS.clear();body.replaceChildren();SM.clear();SA=[];
   const b=srcBook();S.srcRef=b||null;S.selEl=null;
   if(!b){body.append(h('div',{class:'empty'},h('div',{text:'لا كتب مصدر بعد.'}),h('button',{class:'b gold',text:'＋ أضف كتابًا من ملف Word',onclick:addSources})));return;}
-  for(const p of b.paras){const el=document.createElement('div');el.className=p.h?'p h h'+p.h:'p';el.dataset.id=p.id;setTxt(el,p.t);if(isToc(p.t))el.prepend(tocArrow());SM.set(p.id,el);SA.push(el);}
+  const tsx=tocSet(b);
+  for(const p of b.paras){const el=document.createElement('div');el.className=p.h?'p h h'+p.h:'p';el.dataset.id=p.id;setTxt(el,p.t);if(tsx.has(p.id))el.prepend(tocArrow());SM.set(p.id,el);SA.push(el);}
   vlS.set(SA);vlS.fill();refreshTaken(true);
   restorePos('#srcBody',id=>vlS.ensure(SM.get(id)),b.pos);
   if(SR.src.q)srRecompute('src',true);else paintHits();
@@ -1732,10 +1733,36 @@ function tkey(t){
   k=nz(k).replace(/[^ء-ي]/g,'');
   return k.replace(/صلياللهعليهوسلم/g,'');
 }
+/* أسطر الفهرس: التي تنتهي بـ «| رقم»، وكذلك كتلة فهرس عادية (بعد عنوان «فهرس…») تظهر عناوينها لاحقًا في الكتاب */
+const TS=new WeakMap();
+const IDXHEAD=/^[\s(\[﴿\d٠-٩)\]﴾\-–.:،*]*(ال)?(فهرس|محتويات|محتوي)/;
+function tocSet(b){
+  let c=TS.get(b);if(c&&c.paras===b.paras)return c.set;
+  const ps=b.paras,set=new Set();
+  ps.forEach(p=>{if(isToc(p.t))set.add(p.id);});
+  const key=ps.map(p=>set.has(p.id)?null:tkey(p.t));
+  for(let j=0;j<ps.length;j++){
+    const t=(ps[j].t||'').trim();
+    if(!t||t.length>40||!IDXHEAD.test(nz(t)))continue;
+    const lines=[];let e=j+1;
+    while(e<ps.length&&lines.length<800){
+      const q=ps[e],qt=(q.t||'').trim();
+      if(!qt||qt.length>170||q.h||/^[\s*_\-–—.]+$/.test(qt))break;
+      lines.push(e);e++;
+    }
+    if(lines.length<5)continue;
+    const after=new Set();for(let m=e;m<ps.length;m++)if(key[m])after.add(key[m]);
+    const hit=lines.filter(i=>key[i]&&key[i].length>=3&&after.has(key[i]));
+    if(hit.length<lines.length*0.4)continue;
+    hit.forEach(i=>set.add(ps[i].id));
+    j=e-1;
+  }
+  TS.set(b,{paras:b.paras,set});return set;
+}
 const TK=new WeakMap();
 function tocTarget(b,fromId){
   let c=TK.get(b);
-  if(!c||c.paras!==b.paras){c={paras:b.paras,keys:b.paras.map(p=>isToc(p.t)?null:tkey(p.t))};TK.set(b,c);}
+  if(!c||c.paras!==b.paras){const ts=tocSet(b);c={paras:b.paras,keys:b.paras.map(p=>ts.has(p.id)?null:tkey(p.t))};TK.set(b,c);}
   const i0=IX[b.id].get(fromId);if(i0==null)return null;
   const k=tkey(b.paras[i0].t);if(k.length<3)return null;
   let hitH=-1,hit=-1,pre=-1;
@@ -1777,9 +1804,9 @@ const CHC=new WeakMap();
 const FRONT=/^[\s(\[﴿\d٠-٩)\]﴾\-–.:،]*(ال)?(مقدم|خاتم|محتو|فهرس)/;
 function chapList(b){
   let c=CHC.get(b);if(c&&c.paras===b.paras)return c.list;
-  const list=[],heads=[];
+  const list=[],heads=[],ts=tocSet(b);
   b.paras.forEach((p,i)=>{
-    const t=(p.t||'').trim();if(!t||isToc(t)||p.mine||p.from==='src')return;
+    const t=(p.t||'').trim();if(!t||ts.has(p.id)||p.mine||p.from==='src')return;
     const n=nz(t);if(FRONT.test(n))return;
     const it=lv=>({i,id:p.id,t:t.length>140?t.slice(0,140)+'…':t,lv});
     if(t.length<=170&&CHRE.test(n))list.push(it(/^[\s(\[﴿\d٠-٩)\]﴾\-–.:،]*(كتاب|ابواب)/.test(n)?1:2));
@@ -1787,7 +1814,7 @@ function chapList(b){
   });
   /* لا أبواب بهذه الصيغة؟ نستعمل عناوين Word، ثم أسطر الفهرس نفسها (دون المقدمة والخاتمة والمحتوى) */
   if(!list.length)list.push(...heads);
-  if(!list.length)b.paras.forEach((p,i)=>{if(isToc(p.t)){const t=p.t.replace(TOCRE,'').trim();if(t&&!FRONT.test(nz(t)))list.push({i,id:p.id,t,lv:2,toc:true});}});
+  if(!list.length)b.paras.forEach((p,i)=>{if(ts.has(p.id)){const t=p.t.replace(TOCRE,'').trim();if(t&&!FRONT.test(nz(t)))list.push({i,id:p.id,t,lv:2,toc:true});}});
   CHC.set(b,{paras:b.paras,list});return list;
 }
 function chapDialog(scope){
