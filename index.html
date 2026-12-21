@@ -191,6 +191,11 @@ body.raw .gap,body.raw .owait{display:none}
 .bub .k-faida{background:#faf0cf}.bub .k-grade{background:#e1f5ee}.bub .k-edit{background:#fbeae0}.bub .k-mv{background:#e6ebf8}.bub .k-del{background:#fbe1e1}.bub .k-to{background:#dcebdc}.bub .k-pl{background:#fff;border-color:var(--line)}
 .b.tocback{min-height:0;height:28px;padding:0 10px;font-size:12px;border-radius:14px;bottom:10px;left:10px;opacity:.92;box-shadow:0 2px 8px rgba(0,0,0,.22)}
 .tnum::before{content:attr(data-n)}.tnum{margin-inline-end:.35em;user-select:none;-webkit-user-select:none}
+.p.fnl,.blk.fnl{display:none}
+.fnm{color:var(--gold);cursor:pointer;border-radius:4px;padding:0 .12em;direction:ltr;unicode-bidi:isolate;-webkit-tap-highlight-color:transparent}
+.fnm:hover{background:#86601c22}
+.fno{display:none;direction:ltr;unicode-bidi:isolate}
+.fnpop{position:fixed;z-index:90;display:none;max-height:42vh;overflow:auto;padding:10px 14px;background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 24px #0003;font-size:17px;line-height:1.9;direction:rtl;text-align:right;box-sizing:border-box;white-space:pre-wrap;overscroll-behavior:contain}
 </style>
 </head>
 <body data-tab="org">
@@ -1049,9 +1054,17 @@ function focusPending(){
 function buildBlk(o,p){
   const isSrc=p.from==='src';
   const pe=h('div',{class:'p'+(p.h?' h h'+p.h:'')+(p.mine?' mine':'')+(isSrc?' srcp':'')+(p.faded?' faded':'')+(p.sent?' sent':''),'data-id':p.id,'data-sb':isSrc?p.sb:null,text:p.t});
+  let hid=false;
   if(p.mine)pe.contentEditable='true';
-  else if(!isSrc&&tocSet(origin()).has(p.id)){setTxt(pe,p.t);{const nn=tocNums(origin()).get(p.id);if(nn)pe.prepend(numTag(nn));}pe.prepend(tocArrow());}
-  const blk=h('div',{class:'blk','data-id':p.id},h('div',{class:'gap'}),pe);
+  else if(isSrc){const sbk=S.books[p.sb];if((p.t||'').indexOf('([')>=0)setTxt(pe,p.t,sbk?fnInfo(sbk):FN0,sbk?sbk.id:'');}
+  else{
+    const ob=o||origin(),fi=fnInfo(ob);
+    if(fi.ids.has(p.id))hid=true;
+    else if(tocSet(ob).has(p.id)){setTxt(pe,p.t,fi,ob.id);{const nn=tocNums(ob).get(p.id);if(nn)pe.prepend(numTag(nn));}pe.prepend(tocArrow());}
+    else{if((p.t||'').indexOf('([')>=0)setTxt(pe,p.t,fi,ob.id);const nn=tocNums(ob).get(p.id);if(nn)pe.prepend(numTag(nn));}
+  }
+  const blk=h('div',{class:'blk'+(hid?' fnl':''),'data-id':p.id},h('div',{class:'gap'}),pe);
+  if(hid)blk._h=.01;
   blk._p=p;blk._pe=pe;return blk;
 }
 function pactFor(p){
@@ -1167,8 +1180,8 @@ function buildSource(){
   const body=$('#srcBody');if(!body)return;vlS.clear();body.replaceChildren();SM.clear();SA=[];
   const b=srcBook();S.srcRef=b||null;S.selEl=null;
   if(!b){body.append(h('div',{class:'empty'},h('div',{text:'لا كتب مصدر بعد.'}),h('button',{class:'b gold',text:'＋ أضف كتابًا من ملف Word',onclick:addSources})));return;}
-  const tsx=tocSet(b),tnx=tocNums(b);
-  for(const p of b.paras){const el=document.createElement('div');el.className=p.h?'p h h'+p.h:'p';el.dataset.id=p.id;setTxt(el,p.t);{const nn=tnx.get(p.id);if(nn)el.prepend(numTag(nn));}if(tsx.has(p.id))el.prepend(tocArrow());SM.set(p.id,el);SA.push(el);}
+  const tsx=tocSet(b),tnx=tocNums(b),fnx=fnInfo(b);
+  for(const p of b.paras){const el=document.createElement('div');el.className=p.h?'p h h'+p.h:'p';el.dataset.id=p.id;setTxt(el,p.t,fnx,b.id);if(fnx.ids.has(p.id)){el.classList.add('fnl');el._h=.01;}{const nn=tnx.get(p.id);if(nn)el.prepend(numTag(nn));}if(tsx.has(p.id))el.prepend(tocArrow());SM.set(p.id,el);SA.push(el);}
   vlS.set(SA);vlS.fill();refreshTaken(true);
   restorePos('#srcBody',id=>vlS.ensure(SM.get(id)),b.pos);
   if(SR.src.q)srRecompute('src',true);else paintHits();
@@ -1732,12 +1745,60 @@ function moveSelBlock(a,b,dir){
 const TOCRE=/\|\s*[\d٠-٩]+\s*$/;
 const isToc=t=>TOCRE.test(t||'');
 /* رقم سطر الفهرس يبقى في البيانات (للانتقال إلى الباب) ويُخفى من العرض */
-function setTxt(el,t){
-  const m=TOCRE.exec(t||'');
-  if(!m){el.textContent=t;return;}
-  el.textContent=t.slice(0,m.index);
-  const sp=document.createElement('span');sp.className='tno';sp.textContent=m[0];el.append(sp);
+function setTxt(el,t,fn,bid){
+  t=t||'';
+  const m=TOCRE.exec(t),main=m?t.slice(0,m.index):t;
+  if(fn&&main.indexOf('([')>=0)fillFn(el,main,fn,bid);else el.textContent=main;
+  if(m){const sp=document.createElement('span');sp.className='tno';sp.textContent=m[0];el.append(sp);}
 }
+/* ===== الحواشي: الرقم يبقى في النص، وحاشيته تظهر عند المرور بالماوس أو اللمس، وسطور الحواشي في الأسفل تُخفى ===== */
+const FNRE=/\(\[([٠-٩]+)\]\)/g;
+const FNC=new WeakMap(),FN0={ids:new Set(),texts:[]};
+function fnInfo(b){
+  if(!b)return FN0;
+  let c=FNC.get(b);if(c&&c.paras===b.paras)return c;
+  const ids=new Set(),texts=[];
+  for(const p of b.paras){const t=p.t||'';if(/^\(\)\s/.test(t)){ids.add(p.id);texts.push(t.replace(/^\(\)\s*/,'').replace(/\s*↑\s*$/,'').trim());}}
+  c={paras:b.paras,ids,texts};FNC.set(b,c);return c;
+}
+function fillFn(el,t,fn,bid){
+  el.textContent='';let last=0,m;FNRE.lastIndex=0;
+  while((m=FNRE.exec(t))){
+    if(m.index>last)el.append(t.slice(last,m.index));
+    const n=parseInt(m[1].replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)),10),sp=document.createElement('span');
+    if(n>=1&&n<=fn.texts.length){sp.className='fnm';sp.dataset.n=n;sp.dataset.b=bid;}else sp.className='fno';
+    sp.textContent=m[0];el.append(sp);last=m.index+m[0].length;
+  }
+  if(last<t.length)el.append(t.slice(last));
+}
+let fnPop=null,fnEl=null,fnTm=0;
+function fnShow(el){
+  const b=S.books[el.dataset.b];if(!b)return;
+  const t=fnInfo(b).texts[(+el.dataset.n)-1];if(!t)return;
+  clearTimeout(fnTm);
+  if(!fnPop){
+    fnPop=document.createElement('div');fnPop.className='fnpop';
+    fnPop.addEventListener('pointerenter',()=>clearTimeout(fnTm));
+    fnPop.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')fnHide(140);});
+    document.body.append(fnPop);
+  }
+  fnEl=el;fnPop.textContent=t;fnPop.style.display='block';
+  const r=el.getBoundingClientRect(),pw=Math.min(400,innerWidth-16);
+  fnPop.style.width=pw+'px';
+  const x=Math.min(Math.max(8,r.left+r.width/2-pw/2),innerWidth-pw-8),ph=fnPop.offsetHeight;
+  let y=r.bottom+6;if(y+ph>innerHeight-8&&r.top-ph-6>8)y=r.top-ph-6;
+  fnPop.style.left=x+'px';fnPop.style.top=Math.max(8,y)+'px';
+}
+function fnHide(d){clearTimeout(fnTm);fnTm=setTimeout(()=>{if(fnPop)fnPop.style.display='none';fnEl=null;},d||0);}
+document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;const m=e.target.closest&&e.target.closest('.fnm');if(m)fnShow(m);});
+document.addEventListener('pointerout',e=>{if(e.pointerType!=='mouse')return;const m=e.target.closest&&e.target.closest('.fnm');if(m)fnHide(160);});
+document.addEventListener('click',e=>{
+  const m=e.target.closest&&e.target.closest('.fnm');
+  if(m){if(e.pointerType==='mouse')return;e.preventDefault();if(fnEl===m&&fnPop&&fnPop.style.display==='block')fnHide(0);else fnShow(m);return;}
+  if(fnPop&&fnPop.style.display==='block'&&!fnPop.contains(e.target))fnHide(0);
+},true);
+document.addEventListener('scroll',()=>{if(fnPop&&fnPop.style.display==='block'&&fnEl)fnHide(0);},true);
+addEventListener('resize',()=>fnHide(0));
 function tocArrow(){const a=document.createElement('span');a.className='tocgo';a.dataset.act='toc';a.title='انتقل إلى هذا الباب';return a;}
 /* مفتاح العنوان: بلا أرقام ولا تشكيل ولا رموز، والصلاة على النبي ﷺ تُعامل واحدة كتبت رمزًا أو كلمات */
 function tkey(t){
@@ -1774,7 +1835,41 @@ function tocSet(b){
   }
   TS.set(b,{paras:b.paras,set,nums});return set;
 }
-function tocNums(b){tocSet(b);return TS.get(b).nums;}
+/* ترقيم الأبواب في كتب الشمائل: أرقام كتاب عبد الرزاق البدر هي الأساس، والزائد يُرقَّم بعد آخر باب فيه (للعرض فقط) */
+const BADRT='باب ما جاء في خلق رسول الله ﷺ|باب ما جاء في خاتم النبوة|باب ما جاء في شعر رسول الله ﷺ|باب ما جاء في ترجل رسول الله ﷺ|باب ما جاء في شيب رسول الله ﷺ|باب ما جاء في خضاب رسول الله ﷺ|باب ما جاء في كحل رسول الله ﷺ|باب ما جاء في لباس رسول الله ﷺ|باب ما جاء في عيش رسول الله ﷺ|باب ما جاء في خف رسول الله ﷺ|باب ما جاء في نعل رسول الله ﷺ|باب ما جاء في ذكر خاتم رسول الله ﷺ|باب ما جاء في أن النبي ﷺ كان يتختم في يمينه|باب ما جاء في صفة سيف رسول الله ﷺ|باب ما جاء في صفة درع رسول الله ﷺ|باب ما جاء في صفة مغفر رسول الله ﷺ|باب ما جاء في عمامة رسول الله ﷺ|باب ما جاء في صفة إزار رسول الله ﷺ|باب ما جاء في مشية رسول الله ﷺ|باب ما جاء في تقنع رسول الله ﷺ|باب ما جاء في جلسة رسول الله ﷺ|باب ما جاء في تكأة رسول الله ﷺ|باب ما جاء في اتكاء رسول الله ﷺ|باب ما جاء في صفة أكل رسول الله ﷺ|باب ما جاء في صفة خبز رسول الله ﷺ|باب ما جاء في صفة إدام رسول الله ﷺ|باب ما جاء في صفة وضوء رسول الله ﷺ عند الطعام|باب ما جاء في قول رسول الله ﷺ قبل الطعام وبعدما يفرغ منه|باب ما جاء في قدح رسول الله ﷺ|باب ما جاء في فاكهة رسول الله ﷺ|باب ما جاء في صفة شراب رسول الله ﷺ|باب ما جاء في صفة شرب رسول الله ﷺ|باب ما جاء في تعطر رسول الله ﷺ|باب كيف كان كلام رسول الله ﷺ|باب ما جاء في ضحك رسول الله ﷺ|باب ما جاء في صفة مزاح رسول الله ﷺ|باب ما جاء في صفة كلام رسول الله ﷺ في الشعر|باب ما جاء في كلام رسول الله ﷺ في السمر|باب ما جاء في نوم رسول الله ﷺ|باب ما جاء في عبادة رسول الله ﷺ|باب صلاة الضحى|باب صلاة التطوع في البيت|باب ما جاء في صوم رسول الله ﷺ|باب ما جاء في قراءة رسول الله ﷺ|باب ما جاء في بكاء رسول الله ﷺ|باب ما جاء في فراش رسول الله ﷺ|باب ما جاء في تواضع رسول الله ﷺ|باب ما جاء في خلق رسول الله ﷺ|باب ما جاء في حياء رسول الله ﷺ|باب ما جاء في حجامة رسول الله ﷺ|باب ما جاء في أسماء رسول الله ﷺ|باب ما جاء في عيش النبي ﷺ|باب ما جاء في سن رسول الله ﷺ|باب ما جاء في وفاة رسول الله ﷺ|باب ما جاء في ميراث رسول الله ﷺ|باب ما جاء في رؤية رسول الله ﷺ في المنام'.split('|');
+const SHSTOP=new Set(['باب','ما','ماجاء','جاء','في','صفه','كان','رسول','الله','عليه','وسلم','صلي']);
+function ckey(t){
+  let k=String(t||'').replace(TOCRE,'').replace(/^[\s(\[﴿]*[\d٠-٩]+[)\]﴾\-–.:/\s]*/,'');
+  k=nz(k).replace(/صلي الله عليه وسلم/g,' ').replace(/[^ء-ي\s]/g,' ');
+  return k.split(/\s+/).filter(Boolean).map(w=>w==='الرسول'?'رسول':w).filter(w=>!SHSTOP.has(w)).join(' ');
+}
+const BADRQ=new Map();BADRT.forEach((t,i)=>{const k=ckey(t);if(!BADRQ.has(k))BADRQ.set(k,[]);BADRQ.get(k).push(i+1);});
+const SHC=new WeakMap();
+function shNums(b){
+  let c=SHC.get(b);if(c&&c.paras===b.paras)return c.map;
+  const ps=b.paras,ts=tocSet(b),cand=[];
+  for(const p of ps){
+    const t=(p.t||'').trim();if(!t||t.length>170||p.mine||p.from==='src')continue;
+    if(/^[(\[﴿\s]*[\d٠-٩]+\s*[)\]﴾\-–.:ـ]/.test(t))continue;
+    if(!/^[\s(\[﴿\-–]*باب(\s|$)/.test(nz(t.replace(TOCRE,''))))continue;
+    const core=ckey(t);if(!core)continue;
+    cand.push({id:p.id,core,idx:ts.has(p.id)});
+  }
+  const hit=new Set();let nh=0;
+  for(const x of cand)if(BADRQ.has(x.core)){hit.add(x.core);nh++;}
+  let map=null;
+  if(hit.size>=8&&nh>=cand.length*0.5){
+    map=new Map();const cnt={i:new Map(),b:new Map()},ex=new Map();let nxt=BADRT.length+1;
+    for(const x of cand){
+      const q=BADRQ.get(x.core);let n;
+      if(q){const m=x.idx?cnt.i:cnt.b,k=m.get(x.core)||0;m.set(x.core,k+1);n=q[Math.min(k,q.length-1)];}
+      else{n=ex.get(x.core);if(n==null){n=nxt++;ex.set(x.core,n);}}
+      map.set(x.id,n);
+    }
+  }
+  SHC.set(b,{paras:b.paras,map});return map;
+}
+function tocNums(b){const sh=shNums(b);if(sh)return sh;tocSet(b);return TS.get(b).nums;}
 function numTag(n){const e=document.createElement('span');e.className='tnum';e.dataset.n='('+toAr(n)+')';return e;}
 const TK=new WeakMap();
 function tocTarget(b,fromId){
@@ -1833,10 +1928,11 @@ function chapList(b){
   if(!list.length)list.push(...heads);
   if(!list.length)b.paras.forEach((p,i)=>{if(ts.has(p.id)){const t=p.t.replace(TOCRE,'').trim();if(t&&!FRONT.test(nz(t)))list.push({i,id:p.id,t,lv:2,toc:true});}});
   /* ترقيم الأبواب بطريقة كتاب البدر: (١) بَابُ … ؛ وما كان مرقَّمًا في أصله يبقى كما هو */
-  let no=0;
+  let no=0;const shm=shNums(b);
   for(const c of list){
     const n=nz(c.t).replace(/^[\s(\[﴿]*/,'');
     if(/^[(\[﴿\s]*[\d٠-٩]+\s*[)\]﴾\-–.:ـ]/.test(c.t.trim())){c.lbl=c.t;continue;}
+    if(shm){c.lbl=shm.has(c.id)?'('+toAr(shm.get(c.id))+') '+c.t:c.t;continue;}
     if(/^باب(\s|$)/.test(n)){no++;c.lbl='('+toAr(no)+') '+c.t;}else c.lbl=c.t;
   }
   CHC.set(b,{paras:b.paras,list});return list;
@@ -1893,7 +1989,7 @@ function srRecompute(scope,keep){
   const b=srBook(scope),inp=$(scope==='origin'?'#oq':'#q');
   const q=(inp&&b)?nz(inp.value.trim()):'';
   const hits=[],set=new Set();
-  if(q&&b)for(const p of b.paras){const t=nzc(p);let i=t.indexOf(q);if(i<0)continue;set.add(p.id);let k=0;while(i>=0){hits.push({id:p.id,k:k++});i=t.indexOf(q,i+q.length);}}
+  const fiS=fnInfo(b);if(q&&b)for(const p of b.paras){if(fiS.ids.has(p.id))continue;const t=nzc(p);let i=t.indexOf(q);if(i<0)continue;set.add(p.id);let k=0;while(i>=0){hits.push({id:p.id,k:k++});i=t.indexOf(q,i+q.length);}}
   const old=SR[scope];
   SR[scope]={q,hits,set,idx:(keep&&old.q===q)?Math.min(old.idx,hits.length-1):-1};
   paintHits();updateSrCount(scope);
