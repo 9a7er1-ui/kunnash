@@ -189,6 +189,7 @@ body.raw .gap,body.raw .owait{display:none}
 .bub .tb .lb{font:11.5px/1.25 system-ui,"Geeza Pro",sans-serif;text-align:center;color:var(--mut);max-width:60px}
 .bub .tb:active .ci{transform:scale(.93)}
 .bub .k-faida{background:#faf0cf}.bub .k-grade{background:#e1f5ee}.bub .k-edit{background:#fbeae0}.bub .k-mv{background:#e6ebf8}.bub .k-del{background:#fbe1e1}.bub .k-to{background:#dcebdc}.bub .k-pl{background:#fff;border-color:var(--line)}
+.b.tocback{min-height:0;height:28px;padding:0 10px;font-size:12px;border-radius:14px;bottom:10px;left:10px;opacity:.92;box-shadow:0 2px 8px rgba(0,0,0,.22)}
 </style>
 </head>
 <body data-tab="org">
@@ -1042,14 +1043,9 @@ function buildBlk(o,p){
   blk._p=p;blk._pe=pe;return blk;
 }
 function pactFor(p){
-  const isSrc=p.from==='src';
-  const mk=(act,t,title)=>h('button',{class:'b alt sm','data-act':act,title,text:t});
-  return h('div',{class:'pact'},
-    mk('mvu','▲','نقل إلى الأعلى'),mk('mvd','▼','نقل إلى الأسفل'),
-    (!p.mine&&!isSrc&&!p.faded)?mk('copy','✎ نسخة معدّلة','نسخة معدّلة'):null,
-    isSrc?mk('aed','✎','تعديل'):null,
-    isSrc?mk('js','🔗','الموضع في المصدر'):null,
-    (p.mine||isSrc)?mk('delp','🗑','حذف'):null);
+  /* أزرار النقل والحذف والتعديل صارت في شريط التظليل، ويبقى هنا الانتقال إلى موضع الفقرة في المصدر */
+  if(p.from!=='src')return null;
+  return h('div',{class:'pact'},h('button',{class:'b alt sm','data-act':'js',title:'الموضع في المصدر',text:'🔗'}));
 }
 function blkEl(pid){return OM.get(pid)||null;}
 let lastGap={k:null,t:0};
@@ -1690,7 +1686,7 @@ function setAct(pid){
   S.act=pid||null;
   const offs=[...document.querySelectorAll('#orgBody .blk.on')];if(S.actEl)offs.push(S.actEl);S.actEl=null;
   offs.forEach(b=>{b.classList.remove('on');const pa=b.querySelector('.pact');pa&&pa.remove();});
-  if(pid){const b=OM.get(pid),o=origin(),i=IX[o.id].get(pid);if(b&&i!=null){b.append(pactFor(o.paras[i]));b.classList.add('on');S.actEl=b;}}
+  if(pid){const b=OM.get(pid),o=origin(),i=IX[o.id].get(pid);if(b&&i!=null){const pa=pactFor(o.paras[i]);if(pa){b.append(pa);b.classList.add('on');S.actEl=b;}}}
 }
 function copyPara(pid){
   const o=origin(),i=IX[o.id].get(pid),p=o.paras[i];if(!p)return;
