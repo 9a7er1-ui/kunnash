@@ -190,6 +190,7 @@ body.raw .gap,body.raw .owait{display:none}
 .bub .tb:active .ci{transform:scale(.93)}
 .bub .k-faida{background:#faf0cf}.bub .k-grade{background:#e1f5ee}.bub .k-edit{background:#fbeae0}.bub .k-mv{background:#e6ebf8}.bub .k-del{background:#fbe1e1}.bub .k-to{background:#dcebdc}.bub .k-pl{background:#fff;border-color:var(--line)}
 .b.tocback{min-height:0;height:28px;padding:0 10px;font-size:12px;border-radius:14px;bottom:10px;left:10px;opacity:.92;box-shadow:0 2px 8px rgba(0,0,0,.22)}
+.tnum::before{content:attr(data-n)}.tnum{margin-inline-end:.35em;user-select:none;-webkit-user-select:none}
 </style>
 </head>
 <body data-tab="org">
@@ -657,7 +658,8 @@ addEventListener('keydown',e=>{
 const digits=s=>s.replace(/[0-9]/g,d=>AR[d]);
 /* علامات المصحف العثماني تُحوَّل إلى علامات الرسم العادي: ۡ←ْ  ٞ←ٌ  ٗ←ً  ٖ←ٍ  ۢ←ْ  ٱ←ا  وتُحذف ۥ ۦ */
 const UTHM={'\u06E1':'\u0652','\u065E':'\u064C','\u0657':'\u064B','\u0656':'\u064D','\u06E2':'\u0652','\u0671':'\u0627'};
-const stdT=t=>typeof t==='string'?t.replace(/[\u06E1\u065E\u0657\u0656\u06E2\u0671]/g,c=>UTHM[c]).replace(/[\u06E5\u06E6]/g,''):t;
+const SAL=/ص[\u064B-\u065F\u0670\u0640]*ل[\u064B-\u065F\u0670\u0640]*[ىي][\u064B-\u065F\u0670\u0640]*\s+ا?[\u064B-\u065F\u0670]*ل[\u064B-\u065F\u0670]*ل[\u064B-\u065F\u0670]*[هـ][\u064B-\u065F\u0670]*\s+ع[\u064B-\u065F\u0670]*ل[\u064B-\u065F\u0670]*ي[\u064B-\u065F\u0670]*ه[\u064B-\u065F\u0670]*\s+و[\u064B-\u065F\u0670]*س[\u064B-\u065F\u0670]*ل[\u064B-\u065F\u0670]*م[\u064B-\u065F\u0670]*/g;
+const stdT=t=>typeof t==='string'?t.replace(/[\u06E1\u065E\u0657\u0656\u06E2\u0671]/g,c=>UTHM[c]).replace(/[\u06E5\u06E6]/g,'').replace(SAL,'\uFDFA'):t;
 function fixBook(b){
   let ch=false;
   const ps=b.paras.map(p=>{const t=stdT(p.t);if(t!==p.t){ch=true;return Object.assign({},p,{t});}return p;});
@@ -1048,7 +1050,7 @@ function buildBlk(o,p){
   const isSrc=p.from==='src';
   const pe=h('div',{class:'p'+(p.h?' h h'+p.h:'')+(p.mine?' mine':'')+(isSrc?' srcp':'')+(p.faded?' faded':'')+(p.sent?' sent':''),'data-id':p.id,'data-sb':isSrc?p.sb:null,text:p.t});
   if(p.mine)pe.contentEditable='true';
-  else if(!isSrc&&tocSet(origin()).has(p.id)){setTxt(pe,p.t);pe.prepend(tocArrow());}
+  else if(!isSrc&&tocSet(origin()).has(p.id)){setTxt(pe,p.t);{const nn=tocNums(origin()).get(p.id);if(nn)pe.prepend(numTag(nn));}pe.prepend(tocArrow());}
   const blk=h('div',{class:'blk','data-id':p.id},h('div',{class:'gap'}),pe);
   blk._p=p;blk._pe=pe;return blk;
 }
@@ -1165,8 +1167,8 @@ function buildSource(){
   const body=$('#srcBody');if(!body)return;vlS.clear();body.replaceChildren();SM.clear();SA=[];
   const b=srcBook();S.srcRef=b||null;S.selEl=null;
   if(!b){body.append(h('div',{class:'empty'},h('div',{text:'لا كتب مصدر بعد.'}),h('button',{class:'b gold',text:'＋ أضف كتابًا من ملف Word',onclick:addSources})));return;}
-  const tsx=tocSet(b);
-  for(const p of b.paras){const el=document.createElement('div');el.className=p.h?'p h h'+p.h:'p';el.dataset.id=p.id;setTxt(el,p.t);if(tsx.has(p.id))el.prepend(tocArrow());SM.set(p.id,el);SA.push(el);}
+  const tsx=tocSet(b),tnx=tocNums(b);
+  for(const p of b.paras){const el=document.createElement('div');el.className=p.h?'p h h'+p.h:'p';el.dataset.id=p.id;setTxt(el,p.t);{const nn=tnx.get(p.id);if(nn)el.prepend(numTag(nn));}if(tsx.has(p.id))el.prepend(tocArrow());SM.set(p.id,el);SA.push(el);}
   vlS.set(SA);vlS.fill();refreshTaken(true);
   restorePos('#srcBody',id=>vlS.ensure(SM.get(id)),b.pos);
   if(SR.src.q)srRecompute('src',true);else paintHits();
@@ -1748,7 +1750,7 @@ const TS=new WeakMap();
 const IDXHEAD=/^[\s(\[﴿\d٠-٩)\]﴾\-–.:،*]*(ال)?(فهرس|محتويات|محتوي)/;
 function tocSet(b){
   let c=TS.get(b);if(c&&c.paras===b.paras)return c.set;
-  const ps=b.paras,set=new Set();
+  const ps=b.paras,set=new Set(),nums=new Map();
   ps.forEach(p=>{if(isToc(p.t))set.add(p.id);});
   const key=ps.map(p=>set.has(p.id)?null:tkey(p.t));
   for(let j=0;j<ps.length;j++){
@@ -1765,10 +1767,15 @@ function tocSet(b){
     const hit=lines.filter(i=>key[i]&&key[i].length>=3&&after.has(key[i]));
     if(hit.length<lines.length*0.4)continue;
     hit.forEach(i=>set.add(ps[i].id));
+    /* ترقيم أسطر «باب…» في الفهرس بصيغة (١) — للعرض فقط */
+    let no=0;
+    lines.forEach(i=>{const tt=(ps[i].t||'').trim();if(/^[(\[﴿\s]*[\d٠-٩]+\s*[)\]﴾\-–.:ـ]/.test(tt))return;if(/^باب(\s|$)/.test(nz(tt)))nums.set(ps[i].id,++no);});
     j=e-1;
   }
-  TS.set(b,{paras:b.paras,set});return set;
+  TS.set(b,{paras:b.paras,set,nums});return set;
 }
+function tocNums(b){tocSet(b);return TS.get(b).nums;}
+function numTag(n){const e=document.createElement('span');e.className='tnum';e.dataset.n='('+toAr(n)+')';return e;}
 const TK=new WeakMap();
 function tocTarget(b,fromId){
   let c=TK.get(b);
