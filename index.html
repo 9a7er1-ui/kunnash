@@ -1825,6 +1825,13 @@ function chapList(b){
   /* لا أبواب بهذه الصيغة؟ نستعمل عناوين Word، ثم أسطر الفهرس نفسها (دون المقدمة والخاتمة والمحتوى) */
   if(!list.length)list.push(...heads);
   if(!list.length)b.paras.forEach((p,i)=>{if(ts.has(p.id)){const t=p.t.replace(TOCRE,'').trim();if(t&&!FRONT.test(nz(t)))list.push({i,id:p.id,t,lv:2,toc:true});}});
+  /* ترقيم الأبواب بطريقة كتاب البدر: (١) بَابُ … ؛ وما كان مرقَّمًا في أصله يبقى كما هو */
+  let no=0;
+  for(const c of list){
+    const n=nz(c.t).replace(/^[\s(\[﴿]*/,'');
+    if(/^[(\[﴿\s]*[\d٠-٩]+\s*[)\]﴾\-–.:ـ]/.test(c.t.trim())){c.lbl=c.t;continue;}
+    if(/^باب(\s|$)/.test(n)){no++;c.lbl='('+toAr(no)+') '+c.t;}else c.lbl=c.t;
+  }
   CHC.set(b,{paras:b.paras,list});return list;
 }
 function chapDialog(scope){
@@ -1839,8 +1846,8 @@ function chapDialog(scope){
     const draw=q=>{
       box.replaceChildren();const qq=nz((q||'').trim());const fr=document.createDocumentFragment();let curEl=null;
       list.forEach((c,k)=>{
-        if(qq&&!nz(c.t).includes(qq))return;
-        const el=h('button',{class:'chl l'+c.lv+(k===cur?' cur':''),text:c.t,onclick:()=>{close();chapGo(scope,c,fv);}});
+        if(qq&&!nz(c.lbl||c.t).includes(qq))return;
+        const el=h('button',{class:'chl l'+c.lv+(k===cur?' cur':''),text:c.lbl||c.t,onclick:()=>{close();chapGo(scope,c,fv);}});
         if(k===cur)curEl=el;fr.append(el);
       });
       box.append(fr);
