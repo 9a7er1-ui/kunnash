@@ -163,6 +163,10 @@ body.raw .sep,body.raw .ups,body.raw .downs,body.raw .pact,body.raw .ins,body.ra
 .blk.on .pact{display:flex}
 .owait{align-items:center;gap:8px;padding:5px 10px;background:var(--gl);color:var(--ac);font-size:14px;border-bottom:1px solid var(--gold)}
 .owait span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tocgo{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;margin-inline-end:8px;border-radius:50%;background:var(--gl);color:var(--ac);font-size:17px;line-height:1;vertical-align:middle;cursor:pointer;user-select:none;-webkit-user-select:none;border:1px solid var(--line)}
+.tocgo::before{content:'↙'}
+.tocgo:active{opacity:.6}
+.tocback{position:absolute;bottom:14px;left:14px;z-index:6;box-shadow:0 3px 12px rgba(0,0,0,.25)}
 ::highlight(selsrc){background:#ffe08a;color:#000}
 body.raw .gap,body.raw .owait{display:none}
 </style>
@@ -776,7 +780,7 @@ function openProject(id){
 function goHome(){flushAll();const p=proj();if(p){p.open=false;saveProjLocal(p);}renderHome();}
 function renderProject(){
   const p=proj();
-  SR.origin=srEmpty();SR.src=srEmpty();paintBookColors();
+  SR.origin=srEmpty();SR.src=srEmpty();paintBookColors();S.tocBack={origin:null,src:null};
   app.replaceChildren(
     h('div',{class:'top'},
       h('button',{class:'b',text:'‹ رجوع',onclick:goHome}),
@@ -1012,6 +1016,7 @@ function buildBlk(o,p){
   const isSrc=p.from==='src';
   const pe=h('div',{class:'p'+(p.h?' h h'+p.h:'')+(p.mine?' mine':'')+(isSrc?' srcp':'')+(p.faded?' faded':'')+(p.sent?' sent':''),'data-id':p.id,'data-sb':isSrc?p.sb:null,text:p.t});
   if(p.mine)pe.contentEditable='true';
+  else if(!isSrc&&isToc(p.t))pe.prepend(tocArrow());
   const blk=h('div',{class:'blk','data-id':p.id},h('div',{class:'gap'}),pe);
   blk._p=p;blk._pe=pe;return blk;
 }
@@ -1055,7 +1060,8 @@ function orgClick(e){
   const act=t.closest('[data-act]');
   if(act){
     const blk=t.closest('.blk'),pid=blk&&blk.dataset.id,a=act.dataset.act,o=origin();
-    if(a==='copy')copyPara(pid);
+    if(a==='toc')tocJump('origin',pid);
+    else if(a==='copy')copyPara(pid);
     else if(a==='delp')delPara(pid);
     else if(a==='aed'){const pe=blk.querySelector('.p');pe.contentEditable='true';pe.focus();}
     else if(a==='js'){const q=o.paras[IX[o.id].get(pid)];if(q)jumpSource(q.sb,q.sp);}
@@ -1125,13 +1131,13 @@ async function removeSource(id,confirmed){
   const p=proj();p.sourceIds=p.sourceIds.filter(i=>i!==b.id);dropRemoteBook(b);delete S.books[b.id];await idbDel('books',b.id);saveProj(p);
   if(S.srcId===b.id)S.srcId=p.sourceIds[0]||null;S.sel=null;renderProject();
 }
-function setSource(id){flushPos();S.srcId=id;proj().lastSrc=id;saveProjLocal(proj());S.sel=null;buildSource();syncBar();renderIns(false);}
+function setSource(id){flushPos();if(S.tocBack){S.tocBack.src=null;showTocBack('src');}S.srcId=id;proj().lastSrc=id;saveProjLocal(proj());S.sel=null;buildSource();syncBar();renderIns(false);}
 const SM=new Map();let SA=[];   // فقرات المصدر
 function buildSource(){
   const body=$('#srcBody');if(!body)return;vlS.clear();body.replaceChildren();SM.clear();SA=[];
   const b=srcBook();S.srcRef=b||null;S.selEl=null;
   if(!b){body.append(h('div',{class:'empty'},h('div',{text:'لا كتب مصدر بعد.'}),h('button',{class:'b gold',text:'＋ أضف كتابًا من ملف Word',onclick:addSources})));return;}
-  for(const p of b.paras){const el=document.createElement('div');el.className=p.h?'p h h'+p.h:'p';el.dataset.id=p.id;el.textContent=p.t;SM.set(p.id,el);SA.push(el);}
+  for(const p of b.paras){const el=document.createElement('div');el.className=p.h?'p h h'+p.h:'p';el.dataset.id=p.id;el.textContent=p.t;if(isToc(p.t))el.prepend(tocArrow());SM.set(p.id,el);SA.push(el);}
   vlS.set(SA);vlS.fill();refreshTaken(true);
   restorePos('#srcBody',id=>vlS.ensure(SM.get(id)),b.pos);
   if(SR.src.q)srRecompute('src',true);else paintHits();
@@ -1150,6 +1156,7 @@ function refreshTaken(full){
 }
 function srcClick(e){
   const el=e.target.closest('.p');if(!el)return;
+  if(e.target.closest('[data-act=toc]')){e.stopPropagation();tocJump('src',el.dataset.id);return;}
   if(e.target.closest('[data-act=star]')){e.stopPropagation();addFaida();return;}
   if(e.target.closest('[data-act=jo]')){jumpOrigin(el.dataset.id);e.stopPropagation();return;}
   const st=String(getSelection()).trim();
@@ -1550,6 +1557,53 @@ function moveSelBlock(a,b,dir){
   moveParas(Math.min(ia,ib),Math.max(ia,ib),dir);
 }
 
+/* ============ الفهرس: سهم بجانب سطر الفهرس ينقلك إلى الباب في العمود نفسه ============ */
+const TOCRE=/\|\s*[\d٠-٩]+\s*$/;
+const isToc=t=>TOCRE.test(t||'');
+function tocArrow(){const a=document.createElement('span');a.className='tocgo';a.dataset.act='toc';a.title='انتقل إلى هذا الباب';return a;}
+/* مفتاح العنوان: بلا أرقام ولا تشكيل ولا رموز، والصلاة على النبي ﷺ تُعامل واحدة كتبت رمزًا أو كلمات */
+function tkey(t){
+  let k=String(t||'').replace(TOCRE,'').replace(/^[\s(\[﴿]*[\d٠-٩]+[)\]﴾\-–.:/\s]*/,'');
+  k=nz(k).replace(/[^ء-ي]/g,'');
+  return k.replace(/صلياللهعليهوسلم/g,'');
+}
+const TK=new WeakMap();
+function tocTarget(b,fromId){
+  let c=TK.get(b);
+  if(!c||c.paras!==b.paras){c={paras:b.paras,keys:b.paras.map(p=>isToc(p.t)?null:tkey(p.t))};TK.set(b,c);}
+  const i0=IX[b.id].get(fromId);if(i0==null)return null;
+  const k=tkey(b.paras[i0].t);if(k.length<3)return null;
+  let hitH=-1,hit=-1,pre=-1;
+  for(let i=0;i<c.keys.length;i++){
+    const x=c.keys[i];if(!x||i===i0)continue;
+    if(x===k){if(b.paras[i].h){hitH=i;break;}if(hit<0)hit=i;}
+    else if(pre<0&&k.length>=10&&x.startsWith(k))pre=i;
+  }
+  const j=hitH>=0?hitH:hit>=0?hit:pre;
+  return j>=0?b.paras[j].id:null;
+}
+function tocGo(scope,id){
+  const vl=scope==='origin'?vlO:vlS,M=scope==='origin'?OM:SM,sel=scope==='origin'?'#orgBody':'#srcBody',body=$(sel);
+  const el=vl.ensure(M.get(id));if(!el||!body)return;
+  cancelRestore(sel);
+  const fit=()=>{body.scrollTop+=el.getBoundingClientRect().top-body.getBoundingClientRect().top-8;};
+  fit();vl.fill();fit();requestAnimationFrame(()=>{vl.fill();fit();});
+  flash(scope==='origin'?el._pe:el);savePos(scope==='origin'?'org':'src');
+}
+function tocJump(scope,id){
+  const b=scope==='origin'?origin():srcBook();if(!b)return;
+  const t=tocTarget(b,id);
+  if(!t){toast('لم أجد هذا الباب في الكتاب');return;}
+  if(!S.tocBack)S.tocBack={origin:null,src:null};
+  S.tocBack[scope]=id;showTocBack(scope);tocGo(scope,t);
+}
+function showTocBack(scope){
+  const pane=$(scope==='origin'?'#orgPane':'#srcPane');if(!pane)return;
+  let bt=pane.querySelector('.tocback');
+  if(!S.tocBack||!S.tocBack[scope]){if(bt)bt.remove();return;}
+  if(!bt)pane.append(h('button',{class:'b tocback',text:'↩ الفهرس',onclick:()=>{const id=S.tocBack[scope];S.tocBack[scope]=null;showTocBack(scope);if(id)tocGo(scope,id);}}));
+}
+
 /* ============ البحث: كل جهة على حدة مع العدّاد والأسهم ============ */
 const srEmpty=()=>({q:'',hits:[],set:new Set(),idx:-1});
 const SR={origin:srEmpty(),src:srEmpty()};
@@ -1571,7 +1625,7 @@ function srRecompute(scope,keep){
 }
 function srRanges(el,q){
   const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),nodes=[];let full='',n;
-  while(n=w.nextNode()){if(n.parentElement&&n.parentElement.closest('.star,.chip,button'))continue;nodes.push({n,s:full.length});full+=n.data;}
+  while(n=w.nextNode()){if(n.parentElement&&n.parentElement.closest('.star,.chip,.tocgo,button'))continue;nodes.push({n,s:full.length});full+=n.data;}
   if(!nodes.length)return [];
   const m=nmap(full),res=[];
   const at=g=>{let lo=0,hi=nodes.length-1;while(lo<hi){const mid=(lo+hi+1)>>1;if(nodes[mid].s<=g)lo=mid;else hi=mid-1;}return[nodes[lo].n,g-nodes[lo].s];};
